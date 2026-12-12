@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <tuple>
+#include <utility>
 
 namespace fhu
 {
@@ -74,8 +75,8 @@ NoHelp WhyNoHelp(const HelperSeen &helper, std::size_t fallenIndex, ActorId fall
 std::vector<Pairing> ChooseHelpers(std::span<const FallenSeen> fallen, std::span<const HelperSeen> helpers,
                                    float holdReach)
 {
-    // Every pair that could be begun.
-    std::vector<Pairing> possible;
+    // Every pair that could be begun, and whether its fallen goes first.
+    std::vector<std::pair<bool, Pairing>> possible;
     for (const HelperSeen &helper : helpers)
         for (std::size_t i = 0; i < fallen.size(); ++i)
         {
@@ -83,16 +84,17 @@ std::vector<Pairing> ChooseHelpers(std::span<const FallenSeen> fallen, std::span
             if (one.raisedThisFight || one.beingHelped)
                 continue;
             if (WhyNoHelp(helper, i, one.id, holdReach) == NoHelp::None)
-                possible.push_back({helper.id, one.id, helper.distanceTo[i]});
+                possible.push_back({one.first, {helper.id, one.id, helper.distanceTo[i]}});
         }
 
-    std::ranges::sort(possible, [](const Pairing &a, const Pairing &b) {
-        return std::tie(a.distance, a.helper, a.fallen) < std::tie(b.distance, b.helper, b.fallen);
+    std::ranges::sort(possible, [](const auto &x, const auto &y) {
+        const Pairing &a = x.second, &b = y.second;
+        return std::tie(y.first, a.distance, a.helper, a.fallen) < std::tie(x.first, b.distance, b.helper, b.fallen);
     });
 
-    // The nearest pair first; each side is promised once.
+    // The player's pairs first, then the nearest; each side is promised once.
     std::vector<Pairing> chosen;
-    for (const Pairing &pair : possible)
+    for (const auto &[first, pair] : possible)
     {
         const bool taken = std::ranges::any_of(
             chosen, [&](const Pairing &c) { return c.helper == pair.helper || c.fallen == pair.fallen; });

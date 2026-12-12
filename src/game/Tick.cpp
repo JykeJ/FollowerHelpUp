@@ -71,7 +71,7 @@ class BleedoutSink final : public RE::BSTEventSink<RE::TESEnterBleedoutEvent>
                                           RE::BSTEventSource<RE::TESEnterBleedoutEvent> *) override
     {
         if (event && event->actor)
-            if (const auto *actor = event->actor->As<RE::Actor>(); actor && actor->IsPlayerTeammate())
+            if (const auto *actor = event->actor->As<RE::Actor>(); actor && (actor->IsPlayerRef() || actor->IsPlayerTeammate()))
                 Rouse();
         return RE::BSEventNotifyControl::kContinue;
     }

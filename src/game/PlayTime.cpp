@@ -1,6 +1,7 @@
 #include "game/PlayTime.h"
 
 #include "core/PlayClock.h"
+#include "game/PlayerDown.h"
 #include "game/PlayerPulse.h"
 
 #include <chrono>
@@ -24,6 +25,10 @@ PlayClock g_clock;
         return false;
     if (const auto *main = RE::Main::GetSingleton(); main && main->GetRuntimeData().freezeTime)
         return false;
+    // A mod that holds the player down may stop their update (Death Alternative
+    // turns their AI off): the game still runs for the follower coming over.
+    if (PlayerDown())
+        return true;
     // Not paused, and still not running: the end of a load, behind the fade,
     // where the player is not updated yet (core/PlayClock.h, PulseFelt).
     return PulseFelt(realSeconds, LastPlayerPulse(), PlayerPulseKnown());

@@ -49,7 +49,7 @@ Vanilla Skyrim has no downed state for the player, so this works only with a dea
 mod that puts the player down. Supported so far: **Death Alternative - Your Money or Your Life**.
 When it puts you down, a follower runs over, the ring fills over you, and when it is full the mod
 asks Death Alternative to stand you up with the same share of health a follower gets. The same
-rules apply as for a follower (run distance, stamina, once a fight). Death Alternative still has
+rules apply as for a follower (run distance, stamina, once a fight), and a follower goes to you before a downed follower. Death Alternative still has
 its own clock: if no follower gets there in time, it stands you up itself or goes on to its defeat
 scenario, as it would without this mod.
 

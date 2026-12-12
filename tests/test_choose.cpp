@@ -289,3 +289,18 @@ TEST_CASE("a follower too hurt themself does not go to help", "[choose]")
     // By default nobody is held back by their health.
     REQUIRE(WhyNoHelp(Helper(kLydia, {300.0f}), 0, kJenassa, kHold) == NoHelp::None);
 }
+
+TEST_CASE("the player down goes before a follower down, however much nearer the follower", "[choose]")
+{
+    constexpr ActorId kPlayer = 0x14;
+    FallenSeen player = Down(kPlayer);
+    player.first = true;
+    const std::vector<FallenSeen> fallen{Down(kJenassa), player};
+    const std::vector<HelperSeen> helpers{Helper(kLydia, {100.0f, 900.0f}), Helper(kFaendal, {150.0f, 1000.0f})};
+
+    const auto pairs = ChooseHelpers(fallen, helpers, kHold);
+    REQUIRE(pairs.size() == 2);
+    // The nearer of the two helpers goes to the player; the other to Jenassa.
+    REQUIRE(pairs[0] == Pairing{kLydia, kPlayer, 900.0f});
+    REQUIRE(pairs[1] == Pairing{kFaendal, kJenassa, 150.0f});
+}

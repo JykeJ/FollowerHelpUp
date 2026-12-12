@@ -422,7 +422,7 @@ bool ChooseAndBegin(double now, const std::vector<RE::Actor *> &followers)
             continue;
         const std::uint32_t id = actor->GetFormID();
         down.push_back(actor);
-        fallen.push_back({id, RaisedThisFight(id), BeingHelped(id)});
+        fallen.push_back({id, RaisedThisFight(id), BeingHelped(id), actor->IsPlayerRef()});
     }
     // What was said of someone who is no longer down, or who has a helper
     // now, is forgotten: the next time is said afresh.
