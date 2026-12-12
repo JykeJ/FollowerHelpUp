@@ -38,8 +38,9 @@ struct DefeatMod
 // Forget what was heard: a load or a new game. The sources start over.
 void ForgetPlayerDown();
 
-// A source has the player down now. Any thread.
-[[nodiscard]] bool PlayerDown() noexcept;
+// A source has the player down now; Death Alternative's word lapses after a
+// few seconds of silence. Any thread.
+[[nodiscard]] bool PlayerDown();
 
 // Shadow of Skyrim (Shadow of Skyrim.esp, Syclonix) holds the player down
 // with their health at or below nothing for its window (6 s, or 36 s while a

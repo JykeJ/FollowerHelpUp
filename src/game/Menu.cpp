@@ -146,12 +146,11 @@ void __stdcall RenderCompatibility()
 
 void InstallMenu()
 {
-    // A soft dependency: without the framework there is no page, and the mod
-    // carries on with the ini's distance for everyone.
+    // Required (README); still, without it the mod loads and carries on with the ini's distance.
     if (!SKSEMenuFramework::IsInstalled())
     {
-        log::info("menu: SKSE Menu Framework is not installed -- no page; everyone runs as far as "
-                  "DefaultRunDistance in the ini says");
+        log::warn("menu: SKSE Menu Framework is not installed -- it is required: without it there is no settings "
+                  "page, and nothing can be switched off in game");
         return;
     }
     SKSEMenuFramework::SetSection("Follower Help Up");

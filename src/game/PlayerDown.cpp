@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <string>
 #include <string_view>
 
@@ -13,8 +14,19 @@ namespace fhu::game
 namespace
 {
 
-// Death Alternative has the player down (its events say so).
+// Death Alternative has the player down (its events say so), and when it last
+// said so: da_UpdateBleedout comes every second while they lie there.
 std::atomic<bool> g_daymoylDown{false};
+std::atomic<double> g_daymoylHeardAt{0.0};
+// Silence this long is taken as up: an end event missed would otherwise send
+// followers to a standing player until the next load. The first
+// da_UpdateBleedout came 3.6 s after da_BeginBleedout in play (2026-12-12).
+constexpr double kDaymoylSilence = 6.0;
+
+double SteadySeconds()
+{
+    return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
 
 std::vector<DefeatMod> g_supported{
     {"Death Alternative - Your Money or Your Life", "daymoyl.esm",
@@ -42,8 +54,11 @@ class DaymoylEvents final : public RE::BSTEventSink<SKSE::ModCallbackEvent>
         if (!raw)
             return RE::BSEventNotifyControl::kContinue;
         const std::string_view name = raw;
-        if (name == "da_BeginBleedout")
+        if (name == "da_UpdateBleedout")
+            g_daymoylHeardAt = SteadySeconds();
+        else if (name == "da_BeginBleedout")
         {
+            g_daymoylHeardAt = SteadySeconds();
             g_daymoylDown = true;
             log::info("player: down by Death Alternative");
             RouseTick();
@@ -90,9 +105,15 @@ void ForgetPlayerDown()
     g_daymoylDown = false;
 }
 
-bool PlayerDown() noexcept
+bool PlayerDown()
 {
-    return g_daymoylDown.load();
+    if (!g_daymoylDown.load())
+        return false;
+    if (SteadySeconds() - g_daymoylHeardAt.load() <= kDaymoylSilence)
+        return true;
+    if (g_daymoylDown.exchange(false))
+        log::info("player: no word from Death Alternative for {:.0f} s -- taken as up", kDaymoylSilence);
+    return false;
 }
 
 bool ShadowOfSkyrimRunning()

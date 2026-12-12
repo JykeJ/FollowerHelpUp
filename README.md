@@ -116,8 +116,10 @@ log's `balance:` line shows the numbers in use.
 
 - Skyrim Special Edition **1.6.1170** (what it was built and read against), SKSE64.
 - [Address Library for SKSE Plugins](https://www.nexusmods.com/skyrimspecialedition/mods/32444).
-- Optional: SKSE Menu Framework, for the sliders and the ring. Without it followers still
-  help each other, with the ini's distance and no ring.
+- [SKSE Menu Framework](https://www.nexusmods.com/skyrimspecialedition/mods/120352): the
+  settings page and the ring over the fallen. Without it the mod still loads and followers
+  help each other with the ini's distance, but there is no ring and no way to switch anything
+  off in game.
 
 On Skyrim 1.5.97 and VR the plugin loads, but the part that draws a follower through a
 fight was read on 1.6.1170 only: there a follower helps only someone they already stand
