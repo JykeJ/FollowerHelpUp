@@ -50,7 +50,8 @@ death-alternative mod that puts you down. Supported:
 
 - **Death Alternative - Your Money or Your Life**
 - **Acheron**, and **Acheron NG** (the same keyword and rescue call)
-- **Shadow of Skyrim** (in its default alternate-death mode)
+- **Shadow of Skyrim** (in its default alternate-death mode), with its *Bleedout Style* set to
+  **Animation**: in *Physics* you lie as a ragdoll and followers do not come
 
 When one of them puts you down, a follower runs over, the ring fills over you, and when it is full
 the mod asks that mod to stand you up, with the same share of health a follower gets. A follower
