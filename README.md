@@ -49,7 +49,12 @@ The numbers that keep it from being a free revive:
 death-alternative mod that puts you down. Supported:
 
 - **Death Alternative - Your Money or Your Life**
-- **Acheron**, and **Acheron NG** (the same keyword and rescue call)
+- **Acheron**, and **Acheron NG** (the same keyword and rescue call). Acheron decides when you fall:
+  if your followers are still fighting the one who beat you, you stay down until helped (or until
+  its own recovery), and this mod's followers can raise you; if you were the last one they had to
+  beat, Acheron starts its defeat event at once. So keep *Defeat Followers alongside Player* off
+  (on, it downs your followers with you, and nobody is left to help), and set *Mid Combat Event
+  Chance* to 0% if its in-fight events should not cut a rescue short.
 - **Shadow of Skyrim** (in its default alternate-death mode), with its *Bleedout Style* set to
   **Animation**: in *Physics* the ragdoll can throw you far, and followers often do not reach you
   before the fight ends (Shadow of Skyrim then stands you up itself once they win)

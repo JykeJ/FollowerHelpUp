@@ -580,12 +580,17 @@ bool ChooseAndBegin(double now, const std::vector<RE::Actor *> &followers)
 bool TickHelpUps(double now, const std::vector<RE::Actor *> &followers)
 {
     std::erase_if(g_rests, [now](const Rest &r) { return now >= r.until; });
-    // Once a fight: forgotten when the one raised has been out of it a while.
-    std::erase_if(g_raised, [now](Raised &r) {
+    // Once a fight: forgotten when the whole party has been out of it a while.
+    // Not the one raised alone: Acheron calms whoever it defeats, the player
+    // too, and their raise was forgotten mid-fight (seen 2026-12-12).
+    auto *player = RE::PlayerCharacter::GetSingleton();
+    const bool partyFighting = (player && player->IsInCombat()) ||
+                               std::ranges::any_of(followers, [](RE::Actor *a) { return a && a->IsInCombat(); });
+    std::erase_if(g_raised, [now, partyFighting](Raised &r) {
         auto *actor = RE::TESForm::LookupByID<RE::Actor>(r.targetId);
         if (!actor || actor->IsDead())
             return true;
-        if (actor->IsInCombat())
+        if (partyFighting)
         {
             r.outSince = -1.0;
             return false;
