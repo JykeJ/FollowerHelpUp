@@ -428,7 +428,7 @@ void Begin(RE::Actor *helper, RE::Actor *target, float distance, double now)
                   attempt.state.walk.deadline - attempt.state.walk.startedAt);
     else
         log::info("help: {} helps {} up from {:.0f} away{}", NameAndId(helper), NameAndId(target), distance,
-                  held ? "" : " (no area to hold them there)");
+                  held || helper->IsPlayerRef() ? "" : " (no area to hold them there)");
     PresentHelpUpBegin(helper, target);
     g_attempts.push_back(std::move(attempt));
 }

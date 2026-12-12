@@ -4,6 +4,7 @@
 #include "game/Tick.h"
 
 #include <atomic>
+#include <string>
 #include <string_view>
 
 namespace fhu::game
@@ -51,11 +52,14 @@ void InstallPlayerDown()
 {
     if (auto *source = SKSE::GetModCallbackEventSource())
         source->AddEventSink(&g_daymoylEvents);
-    const bool daymoyl = RE::TESDataHandler::GetSingleton() &&
-                         RE::TESDataHandler::GetSingleton()->LookupModByName("daymoyl.esm");
-    log::info("player: followers help the player up when {}", daymoyl ? "Death Alternative puts them down"
-                                                                       : "a supported death-alternative mod puts "
-                                                                         "them down (none loaded)");
+    std::string found;
+    if (auto *data = RE::TESDataHandler::GetSingleton())
+        for (const char *mod : {"daymoyl.esm", "Acheron.esm", "Shadow of Skyrim.esp"})
+            if (data->LookupModByName(mod))
+                found += fmt::format("{}{}", found.empty() ? "" : ", ", mod);
+    log::info("player: followers help the player up when a death-alternative mod puts them down; supported and "
+              "loaded: {}",
+              found.empty() ? "none" : found);
 }
 
 void ForgetPlayerDown()
