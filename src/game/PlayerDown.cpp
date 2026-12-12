@@ -3,6 +3,7 @@
 #include "game/Log.h"
 #include "game/Tick.h"
 
+#include <algorithm>
 #include <atomic>
 #include <string>
 #include <string_view>
@@ -16,7 +17,17 @@ namespace
 // add their flag and their raise beside DAYMOYL's when they are supported.
 std::atomic<bool> g_daymoylDown{false};
 
-std::vector<DefeatMod> g_loaded;
+std::vector<DefeatMod> g_supported{
+    {"Death Alternative - Your Money or Your Life", "daymoyl.esm",
+     "Works with its default settings. A follower raised by another also has its Incapacitated debuff taken off."},
+    {"Acheron (and Acheron NG)", "Acheron.esm",
+     "Keep Defeat Followers alongside Player off, and set Mid Combat Event Chance to 0%. Followers can help only "
+     "while they are still fighting the enemy that beat you; if you were its last target, Acheron starts its "
+     "defeat event at once."},
+    {"Shadow of Skyrim", "Shadow of Skyrim.esp",
+     "Set Bleedout Style to Animation: with Physics the ragdoll can throw you out of reach. Keep Allow Revive on, "
+     "so you stay down longer while a follower is standing."},
+};
 
 // Death Alternative's events: da_BeginBleedout is always the first of a
 // defeat; the others end the stretch in which a follower could help (it stood
@@ -56,24 +67,22 @@ void InstallPlayerDown()
         source->AddEventSink(&g_daymoylEvents);
     std::string found;
     if (auto *data = RE::TESDataHandler::GetSingleton())
-        for (const DefeatMod &mod :
-             {DefeatMod{"Death Alternative", "daymoyl.esm", ""},
-              DefeatMod{"Acheron", "Acheron.esm", "keep Defeat Followers alongside Player off"},
-              DefeatMod{"Shadow of Skyrim", "Shadow of Skyrim.esp", "set its Bleedout Style to Animation"}})
-        {
-            if (!data->LookupModByName(mod.plugin))
-                continue;
-            g_loaded.push_back(mod);
-            found += fmt::format("{}{}", found.empty() ? "" : ", ", mod.plugin);
-        }
+        for (DefeatMod &mod : g_supported)
+            if ((mod.loaded = data->LookupModByName(mod.plugin) != nullptr))
+                found += fmt::format("{}{}", found.empty() ? "" : ", ", mod.plugin);
     log::info("player: followers help the player up when a death-alternative mod puts them down; supported and "
               "loaded: {}",
               found.empty() ? "none" : found);
 }
 
-const std::vector<DefeatMod> &DefeatModsLoaded() noexcept
+const std::vector<DefeatMod> &SupportedDefeatMods() noexcept
 {
-    return g_loaded;
+    return g_supported;
+}
+
+bool AnyDefeatModLoaded() noexcept
+{
+    return std::ranges::any_of(g_supported, &DefeatMod::loaded);
 }
 
 void ForgetPlayerDown()

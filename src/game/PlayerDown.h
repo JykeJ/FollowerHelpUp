@@ -17,16 +17,20 @@ namespace fhu::game
 // Listen to every source. Once, when the game's data is loaded.
 void InstallPlayerDown();
 
-// A supported death-alternative mod found in this load order, with the one
-// setting of its own the help needs (empty when none).
+// A death-alternative mod this mod supports, whether it is in this load
+// order, and what to set in it (for the menu's Compatibility page).
 struct DefeatMod
 {
     const char *name;
     const char *plugin;
-    const char *needs;
+    const char *advice;
+    bool loaded{false};
 };
-// Those found when the game's data was loaded (InstallPlayerDown). Any thread after that.
-[[nodiscard]] const std::vector<DefeatMod> &DefeatModsLoaded() noexcept;
+// Every supported one, in a fixed order; `loaded` is settled when the game's
+// data is loaded (InstallPlayerDown). Any thread after that.
+[[nodiscard]] const std::vector<DefeatMod> &SupportedDefeatMods() noexcept;
+// Any of them is loaded: the player can be down at all.
+[[nodiscard]] bool AnyDefeatModLoaded() noexcept;
 
 // Forget what was heard: a load or a new game. The sources start over.
 void ForgetPlayerDown();

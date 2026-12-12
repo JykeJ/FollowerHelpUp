@@ -50,8 +50,9 @@ void __stdcall Render()
         return;
     }
 
-    // Shown only with a supported defeat mod: without one the player is never down, and the switch would do nothing.
-    if (const std::vector<DefeatMod> &mods = DefeatModsLoaded(); !mods.empty())
+    // Shown only with a supported defeat mod: without one the player is never
+    // down, and the switch would do nothing (what to set in it: Compatibility).
+    if (AnyDefeatModLoaded())
     {
         bool helpPlayer = CurrentDistances().helpPlayer;
         if (Im::Checkbox("Followers help you up", &helpPlayer))
@@ -59,9 +60,7 @@ void __stdcall Render()
             CurrentDistances().helpPlayer = helpPlayer;
             log::info("menu: followers help the player up: {}", helpPlayer ? "on" : "off");
         }
-        for (const DefeatMod &mod : mods)
-            Note(*mod.needs ? fmt::format("Detected: {} -- {}.", mod.name, mod.needs)
-                            : fmt::format("Detected: {}.", mod.name));
+        Note("When your defeat mod puts you down. See Compatibility for its settings.");
     }
     bool playerHelps = CurrentDistances().playerHelps;
     if (Im::Checkbox("You help followers up", &playerHelps))
@@ -115,6 +114,34 @@ void __stdcall Render()
     Note(fmt::format("Followers you have not set use the default: {}.", RunDistanceLabel(iniDistance)));
 }
 
+// The defeat mods found in this load order, and what to set in each. Only
+// those found: a list of every supported one would read as if they worked
+// together.
+void __stdcall RenderCompatibility()
+{
+    std::size_t found = 0;
+    for (const DefeatMod &mod : SupportedDefeatMods())
+    {
+        if (!mod.loaded)
+            continue;
+        if (found++ != 0)
+            Im::Separator();
+        Im::Text("%s detected", mod.name);
+        Note(mod.advice);
+    }
+    if (found == 0)
+    {
+        Im::TextWrapped("%s", "No supported defeat mod detected.");
+        Note("Followers help each other up, and you can help them. With a supported defeat mod installed, they "
+             "help you up too.");
+    }
+    else if (found > 1)
+    {
+        Im::Separator();
+        Note("More than one defeat mod is installed. They are meant to be used one at a time.");
+    }
+}
+
 } // namespace
 
 void InstallMenu()
@@ -129,7 +156,8 @@ void InstallMenu()
     }
     SKSEMenuFramework::SetSection("Follower Help Up");
     SKSEMenuFramework::AddSectionItem("Settings", Render);
-    log::info("menu: page \"Follower Help Up / Settings\" registered with SKSE Menu Framework");
+    SKSEMenuFramework::AddSectionItem("Compatibility", RenderCompatibility);
+    log::info("menu: pages \"Follower Help Up / Settings\" and \"Compatibility\" registered with SKSE Menu Framework");
 }
 
 } // namespace fhu::game

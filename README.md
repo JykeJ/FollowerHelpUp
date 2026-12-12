@@ -74,7 +74,8 @@ out of one. Step away and it lets go at once, so a follower can come instead.
 
 Both have a switch in the menu (*Followers help you up*, *You help followers up*), saved with the run
 distances, on by default. *Followers help you up* is shown only when a supported defeat mod is
-installed, with the one setting of its own it needs.
+installed. The page **Follower Help Up / Compatibility** names the defeat mod found in your load
+order and what to set in it.
 
 With Death Alternative installed, a raised follower also has its Incapacitated debuff taken off, as
 its own revive spell does; with Acheron, its downed followers are raised through Acheron's rescue.
