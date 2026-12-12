@@ -9,9 +9,11 @@
         SKSE\Plugins\FollowerHelpUp.dll
         SKSE\Plugins\FollowerHelpUp.ini
         SKSE\Plugins\FollowerHelpUp.LICENSE.txt
+        SKSE\Plugins\FollowerHelpUp.THIRD-PARTY.txt
 
     The version is the one in CMakeLists.txt. The licence goes along with
-    the DLL, as the GPL asks.
+    the DLL, as the GPL asks, and so do the notices of the libraries
+    compiled into it, as their licences ask.
 
     Build first: tools\build.ps1 -Preset plugin -Test
 
@@ -46,6 +48,7 @@ $contents = [ordered]@{
     $built                                         = 'FollowerHelpUp.dll'
     (Join-Path $root 'assets\FollowerHelpUp.ini')  = 'FollowerHelpUp.ini'
     (Join-Path $root 'LICENSE')                    = 'FollowerHelpUp.LICENSE.txt'
+    (Join-Path $root 'THIRD-PARTY-NOTICES.txt')    = 'FollowerHelpUp.THIRD-PARTY.txt'
 }
 foreach ($from in $contents.Keys) {
     Copy-Item $from (Join-Path $inside $contents[$from])

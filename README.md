@@ -149,7 +149,10 @@ tests. The source is in two parts: `src/core` decides, and is tested without the
 
 ## Credits and licence
 
-GPL-3.0 (`LICENSE`).
+GPL-3.0 (`LICENSE`). The plugin links CommonLibSSE-NG statically, and that library is
+GPL-3.0-or-later, so the plugin as a whole is under the GPL too. The notices of every
+library compiled into the DLL are in `THIRD-PARTY-NOTICES.txt`, and go into the archive
+beside it.
 
 - The help-up mechanic began as our own work in a fork of
   [Follower Tactics](https://github.com/Whocares66-Dev/SkyrimFollowerTactics), where the
@@ -159,5 +162,6 @@ GPL-3.0 (`LICENSE`).
   [Fight With Me](https://github.com/fatalCMD/fight-with-me); this is an independent
   implementation of the same engine mechanism, with none of its code.
 - Built on [CommonLibSSE-NG](https://github.com/alandtse/CommonLibSSE-NG), with
-  [nlohmann/json](https://github.com/nlohmann/json); for [SKSE](https://skse.silverlock.org/)
-  and SKSE Menu Framework.
+  [nlohmann/json](https://github.com/nlohmann/json), and with spdlog, {fmt}, rapidcsv,
+  DirectXTK and DirectXMath, which CommonLibSSE-NG is compiled against; for
+  [SKSE](https://skse.silverlock.org/) and SKSE Menu Framework.
