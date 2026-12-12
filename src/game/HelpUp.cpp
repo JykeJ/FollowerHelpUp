@@ -206,7 +206,26 @@ struct Paid
     // Whether they left bleedout. The engine takes them out of it inside
     // the call that restores their health, so this is known at once.
     bool stood = false;
+    // Death Alternative's hold on them was taken off first (LiftDaymoylHold).
+    bool daymoylLifted = false;
 };
+
+// Death Alternative - Your Money or Your Life (daymoyl.esm) keeps a follower
+// who went down on the ground: it gives them its Incapacitated debuff and,
+// every 10 s while the player fights, knocks them down again for as long as
+// they have it (daymoyl_FollowerBehaviorEffectScript, read 2026-12-12). Seen
+// in play the same day: raised, and down again five seconds later. Its own
+// revive spell (daymoyl_RemoveIncapacitatedEffect1) takes the debuff off and
+// then restores health; a raise here does the same. Nothing when the mod is
+// not loaded.
+bool LiftDaymoylHold(RE::Actor *target)
+{
+    static RE::SpellItem *const debuff = [] {
+        auto *data = RE::TESDataHandler::GetSingleton();
+        return data ? data->LookupForm<RE::SpellItem>(0x033926, "daymoyl.esm") : nullptr; // daymoyl_IncapacitatedDebuff
+    }();
+    return debuff && target->HasSpell(debuff) && target->RemoveSpell(debuff);
+}
 
 // The raise: their health up to the share (at least over the threshold), by
 // the damage modifier a Restore Health potion lands in -- what the engine's
@@ -220,6 +239,7 @@ Paid RaiseUp(RE::Actor *helper, RE::Actor *target)
     paid.healthMax = health.max;
     paid.threshold = ThresholdOf(target);
     paid.health = RaiseAmount(health.current, health.max, paid.threshold, g_style.raiseHealth);
+    paid.daymoylLifted = LiftDaymoylHold(target);
     if (auto *owner = target->AsActorValueOwner(); owner && paid.health > 0.0f)
         owner->RestoreActorValue(RE::ActorValue::kHealth, paid.health);
     paid.stood = !BleedingOut(target);
@@ -245,7 +265,8 @@ void Report(const Attempt &attempt, RE::Actor *helper, RE::Actor *target, HelpUp
     {
         const std::string numbers = fmt::format("health {:.0f} of {:.0f}, +{:.0f}; stands at {:.0f}", paid.healthBefore,
                                                 paid.healthMax, paid.health, paid.threshold);
-        what = paid.stood ? fmt::format("raised ({}; -{:.0f} stamina)", numbers, paid.stamina)
+        what = paid.stood ? fmt::format("raised ({}; -{:.0f} stamina{})", numbers, paid.stamina,
+                                        paid.daymoylLifted ? "; Death Alternative's hold lifted" : "")
                           : fmt::format("held by them, but they did NOT stand ({}) -- not counted, no stamina taken",
                                         numbers);
     }
