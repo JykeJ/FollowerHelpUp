@@ -52,7 +52,15 @@ void __stdcall Render()
         log::info("menu: followers help the player up: {}", helpPlayer ? "on" : "off");
     }
     Im::TextDisabled("%s", "When a death-alternative mod puts you down instead of letting you die. "
-                           "Supported: Death Alternative - Your Money or Your Life.");
+                           "Supported: Death Alternative - Your Money or Your Life, Acheron.");
+    bool playerHelps = CurrentDistances().playerHelps;
+    if (Im::Checkbox("I help followers up", &playerHelps))
+    {
+        CurrentDistances().playerHelps = playerHelps;
+        log::info("menu: the player helps followers up: {}", playerHelps ? "on" : "off");
+    }
+    Im::TextDisabled("%s", "Stand by a downed follower: the ring fills while you stay, and costs you stamina as it "
+                           "costs a follower.");
     Im::Separator();
 
     if (roster.empty())

@@ -318,8 +318,8 @@ bool Step(Attempt &attempt, double now)
 
     HelpUpSeen seen;
     // Dismissed on the way counts as gone: they are nobody's helper now.
-    seen.helperAble = helper && !Down(helper) && helper->Is3DLoaded() && InParty(helper);
-    seen.helperInCombat = helper && helper->IsInCombat();
+    seen.helperAble = helper && !Down(helper) && helper->Is3DLoaded() && (InParty(helper) || helper->IsPlayerRef());
+    seen.helperInCombat = helper && (helper->IsInCombat() || helper->IsPlayerRef());
     seen.helperKnocked = Knocked(helper);
     seen.targetPresent = target && !target->IsDead() && target->Is3DLoaded();
     seen.targetDown = BleedingOut(target);
@@ -462,9 +462,12 @@ bool ChooseAndBegin(double now, const std::vector<RE::Actor *> &followers)
     const bool canRun = CombatAreasAvailable();
     std::vector<RE::Actor *> able;
     std::vector<HelperSeen> helpers;
-    for (RE::Actor *actor : followers)
+    std::vector<RE::Actor *> mayHelp = followers;
+    if (CurrentDistances().playerHelps)
+        mayHelp.push_back(RE::PlayerCharacter::GetSingleton());
+    for (RE::Actor *actor : mayHelp)
     {
-        if (Down(actor) || !actor->Is3DLoaded())
+        if (!actor || Down(actor) || !actor->Is3DLoaded())
             continue;
         const std::uint32_t id = actor->GetFormID();
         const Stat stamina = ReadStat(actor, RE::ActorValue::kStamina);
@@ -480,6 +483,13 @@ bool ChooseAndBegin(double now, const std::vector<RE::Actor *> &followers)
         seen.minHealthShare = g_style.bailHealth;
         seen.runDistance = CurrentDistances().For(WhoIs(actor).key, iniDistance);
         seen.canRun = canRun;
+        if (actor->IsPlayerRef())
+        {
+            // The player helps whoever they stand by, in a fight or not; nobody draws them anywhere.
+            seen.inCombat = true;
+            seen.runDistance = g_style.reach;
+            seen.canRun = false;
+        }
         seen.distanceTo.reserve(down.size());
         for (RE::Actor *one : down)
             seen.distanceTo.push_back(DistanceBetween(actor, one));

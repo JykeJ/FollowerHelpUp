@@ -2,6 +2,7 @@
 // the ini's (core/Distances.h). No Skyrim.
 
 #include "core/Distances.h"
+#include "core/SaveData.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -187,4 +188,16 @@ TEST_CASE("whether followers help the player up is kept in the same record, on u
     // Clearing the record (a load, a new game) puts it back on.
     distances.Clear();
     REQUIRE(distances.helpPlayer);
+}
+
+TEST_CASE("whether the player helps followers up is kept in the same record, on unless switched off", "[distances]")
+{
+    Distances distances;
+    REQUIRE(distances.playerHelps);
+    distances.playerHelps = false;
+    REQUIRE_FALSE(DistancesFromJson(DistancesToJson(distances))->playerHelps);
+    REQUIRE(DistancesFromJson(R"({"followers":[]})")->playerHelps);
+    REQUIRE(WriteSave(distances, {}).size() == 1); // saved with no slider touched
+    distances.Clear();
+    REQUIRE(distances.playerHelps);
 }

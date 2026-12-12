@@ -43,6 +43,9 @@ class Distances
     // Whether followers help the player up when a death-alternative mod puts
     // them down (game/PlayerDown.h). The menu's switch; saved with the distances.
     bool helpPlayer{true};
+    // Whether the player helps a downed follower up by standing by them, as a
+    // follower does. The menu's switch; saved with the distances.
+    bool playerHelps{true};
 
   private:
     std::vector<FollowerDistance> entries_;
