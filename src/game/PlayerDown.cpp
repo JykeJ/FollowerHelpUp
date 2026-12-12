@@ -88,8 +88,11 @@ bool ShadowOfSkyrimHolds()
     // nothing, regeneration off, until its window ends or health comes back.
     auto *player = RE::PlayerCharacter::GetSingleton();
     auto *owner = player ? player->AsActorValueOwner() : nullptr;
-    return ShadowOfSkyrimRunning() && owner && !player->IsDead() &&
-           owner->GetActorValue(RE::ActorValue::kHealth) <= 0.0f;
+    // Its blackout and respawn teleport keep health low too: never across a load.
+    auto *ui = RE::UI::GetSingleton();
+    if (!owner || player->IsDead() || !player->Is3DLoaded() || (ui && ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME)))
+        return false;
+    return ShadowOfSkyrimRunning() && owner->GetActorValue(RE::ActorValue::kHealth) <= 0.0f;
 }
 
 bool RaisePlayer(float healthShare)
