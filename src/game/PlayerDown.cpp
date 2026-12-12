@@ -83,10 +83,13 @@ bool ShadowOfSkyrimRunning()
 
 bool ShadowOfSkyrimHolds()
 {
+    // Seen in play 2026-12-12: right after the bleedout event it is no longer
+    // the engine's bleedout. What holds is its own: health kept at or below
+    // nothing, regeneration off, until its window ends or health comes back.
     auto *player = RE::PlayerCharacter::GetSingleton();
-    // Its window sets "no recovery"; without it (alternate death off) the screen is already fading out.
-    return ShadowOfSkyrimRunning() && player && player->IsBleedingOut() &&
-           player->GetActorRuntimeData().boolFlags.all(RE::Actor::BOOL_FLAGS::kNoBleedoutRecovery);
+    auto *owner = player ? player->AsActorValueOwner() : nullptr;
+    return ShadowOfSkyrimRunning() && owner && !player->IsDead() &&
+           owner->GetActorValue(RE::ActorValue::kHealth) <= 0.0f;
 }
 
 bool RaisePlayer(float healthShare)

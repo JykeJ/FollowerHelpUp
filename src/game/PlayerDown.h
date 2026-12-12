@@ -21,11 +21,12 @@ void ForgetPlayerDown();
 // A source has the player down now. Any thread.
 [[nodiscard]] bool PlayerDown() noexcept;
 
-// Shadow of Skyrim (Shadow of Skyrim.esp, Syclonix) has the player in the
-// engine's own bleedout, kept there for a few seconds, and stands them up
-// itself within half a second of their health going above nothing (read in
-// its scripts 1.3.4, 2026-12-12). So the usual raise works; this says the
-// player will stand a moment after it, not at once.
+// Shadow of Skyrim (Shadow of Skyrim.esp, Syclonix) holds the player down
+// with their health at or below nothing for its window (6 s, or 36 s while a
+// follower stands), and stands them up itself within half a second of their
+// health going above nothing (read in its scripts 1.3.4; the hold seen in
+// play 2026-12-12, not the engine's bleedout). So a raise restores health,
+// and this says the player is down by it and will stand a moment after.
 [[nodiscard]] bool ShadowOfSkyrimHolds();
 // Its quest runs: the mod is switched on.
 [[nodiscard]] bool ShadowOfSkyrimRunning();

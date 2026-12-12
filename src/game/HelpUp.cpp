@@ -110,9 +110,10 @@ bool BleedingOut(RE::Actor *actor)
     // Acheron's defeated, the player and followers alike, lie in its own animation.
     if (AcheronDefeated(actor))
         return true;
-    // Shadow of Skyrim's player in bleedout outside its window is on the way to its blackout.
-    if (actor && actor->IsPlayerRef() && ShadowOfSkyrimRunning() && !ShadowOfSkyrimHolds())
-        return false;
+    // Shadow of Skyrim holds its player down its own way; outside that, a
+    // bleedout of theirs is on the way to its blackout.
+    if (actor && actor->IsPlayerRef() && ShadowOfSkyrimRunning())
+        return ShadowOfSkyrimHolds();
     return actor && actor->AsActorState() && actor->AsActorState()->IsBleedingOut();
 }
 
@@ -262,6 +263,7 @@ Paid RaiseUp(RE::Actor *helper, RE::Actor *target)
     }
     else
     {
+        const bool shadow = target->IsPlayerRef() && ShadowOfSkyrimHolds(); // before health changes it
         paid.health = RaiseAmount(health.current, health.max, paid.threshold, g_style.raiseHealth);
         paid.daymoylLifted = LiftDaymoylHold(target);
         if (auto *owner = target->AsActorValueOwner(); owner && paid.health > 0.0f)
@@ -273,7 +275,7 @@ Paid RaiseUp(RE::Actor *helper, RE::Actor *target)
             paid.acheron = true;
             paid.stood = true;
         }
-        else if (target->IsPlayerRef() && ShadowOfSkyrimHolds())
+        else if (shadow)
         {
             paid.shadow = true;
             paid.stood = true;
@@ -445,12 +447,11 @@ bool ChooseAndBegin(double now, const std::vector<RE::Actor *> &followers)
     static bool saidPlayerBleeding = false;
     if (auto *player = RE::PlayerCharacter::GetSingleton())
     {
-        const bool engineBleeding = player->IsBleedingOut();
+        const bool engineBleeding = player->IsBleedingOut() || ShadowOfSkyrimHolds();
         if (engineBleeding && !saidPlayerBleeding)
-            log::info("player: in the engine's bleedout -- followers help me up {}, Shadow of Skyrim running {}, "
-                      "no-recovery flag {}, counted as down {}, health {:.0f}",
-                      CurrentDistances().helpPlayer, ShadowOfSkyrimRunning(),
-                      player->GetActorRuntimeData().boolFlags.all(RE::Actor::BOOL_FLAGS::kNoBleedoutRecovery),
+            log::info("player: held down -- engine bleedout {}, Shadow of Skyrim holds {}, followers help me up {}, "
+                      "counted as down {}, health {:.0f}",
+                      player->IsBleedingOut(), ShadowOfSkyrimHolds(), CurrentDistances().helpPlayer,
                       BleedingOut(player), ReadStat(player, RE::ActorValue::kHealth).current);
         saidPlayerBleeding = engineBleeding;
     }
