@@ -2,6 +2,7 @@
 
 #include "core/Distances.h"
 #include "game/Log.h"
+#include "game/PlayerDown.h"
 #include "game/Settings.h"
 #include "game/State.h"
 #include "game/Tick.h"
@@ -20,6 +21,14 @@ namespace
 
 namespace Im = ImGuiMCP;
 
+// A grey line under a control, wrapped to the page.
+void Note(const std::string &text)
+{
+    Im::PushTextWrapPos(0.0f);
+    Im::TextDisabled("%s", text.c_str());
+    Im::PopTextWrapPos();
+}
+
 // Drawn by the framework on its own thread, every frame the page is open:
 // it reads the followers the tick last saw (game/State.h) and never the
 // game's actors. The state lock is held for the whole of it.
@@ -34,38 +43,39 @@ void __stdcall Render()
     const float iniDistance = CurrentSettings().defaultRunDistance;
     const std::vector<RosterRow> &roster = Roster();
 
-    Im::TextWrapped("%s", "How far each follower runs through a fight to help another follower up. "
-                          "Off: this follower never helps.");
-    Im::Separator();
-
     if (!CurrentSettings().enabled)
     {
-        Im::TextWrapped("%s", "The mod is switched off: Enabled = false in SKSE\\Plugins\\FollowerHelpUp.ini. "
+        Im::TextWrapped("%s", "Follower Help Up is turned off (Enabled = false in SKSE\\Plugins\\FollowerHelpUp.ini). "
                               "Set it to true and load a save.");
         return;
     }
 
-    bool helpPlayer = CurrentDistances().helpPlayer;
-    if (Im::Checkbox("Followers help me up", &helpPlayer))
+    // Shown only with a supported defeat mod: without one the player is never down, and the switch would do nothing.
+    if (const std::vector<DefeatMod> &mods = DefeatModsLoaded(); !mods.empty())
     {
-        CurrentDistances().helpPlayer = helpPlayer;
-        log::info("menu: followers help the player up: {}", helpPlayer ? "on" : "off");
+        bool helpPlayer = CurrentDistances().helpPlayer;
+        if (Im::Checkbox("Followers help you up", &helpPlayer))
+        {
+            CurrentDistances().helpPlayer = helpPlayer;
+            log::info("menu: followers help the player up: {}", helpPlayer ? "on" : "off");
+        }
+        for (const DefeatMod &mod : mods)
+            Note(*mod.needs ? fmt::format("Detected: {} -- {}.", mod.name, mod.needs)
+                            : fmt::format("Detected: {}.", mod.name));
     }
-    Im::TextDisabled("%s", "When a death-alternative mod puts you down instead of letting you die. "
-                           "Supported: Death Alternative - Your Money or Your Life, Acheron (and Acheron NG), "
-                           "Shadow of Skyrim.");
     bool playerHelps = CurrentDistances().playerHelps;
-    if (Im::Checkbox("I help followers up", &playerHelps))
+    if (Im::Checkbox("You help followers up", &playerHelps))
     {
         CurrentDistances().playerHelps = playerHelps;
         log::info("menu: the player helps followers up: {}", playerHelps ? "on" : "off");
     }
-    Im::TextDisabled("%s", "Stand by a downed follower: the ring fills while you stay, and costs you stamina as it "
-                           "costs a follower.");
+    Note("Stand by a downed follower until the ring fills. Costs stamina, as it does for them.");
     Im::Separator();
 
+    Im::TextUnformatted("Run distance");
+    Note("How far each follower will run to help someone up. Off: never.");
     if (roster.empty())
-        Im::TextUnformatted("No followers near you. A follower told to wait elsewhere is listed when they are back.");
+        Im::TextUnformatted("No followers nearby. Followers told to wait show up when they rejoin you.");
 
     for (std::size_t i = 0; i < roster.size(); ++i)
     {
@@ -96,14 +106,13 @@ void __stdcall Render()
         if (!own)
         {
             Im::SameLine(0.0f, -1.0f);
-            Im::TextDisabled("%s", "(ini default)");
+            Im::TextDisabled("%s", "(default)");
         }
         Im::PopID();
     }
 
     Im::Separator();
-    Im::TextWrapped("Followers the menu has not touched use DefaultRunDistance from FollowerHelpUp.ini (%s).",
-                    RunDistanceLabel(iniDistance).c_str());
+    Note(fmt::format("Followers you have not set use the default: {}.", RunDistanceLabel(iniDistance)));
 }
 
 } // namespace
@@ -119,8 +128,8 @@ void InstallMenu()
         return;
     }
     SKSEMenuFramework::SetSection("Follower Help Up");
-    SKSEMenuFramework::AddSectionItem("Run distance", Render);
-    log::info("menu: page \"Follower Help Up / Run distance\" registered with SKSE Menu Framework");
+    SKSEMenuFramework::AddSectionItem("Settings", Render);
+    log::info("menu: page \"Follower Help Up / Settings\" registered with SKSE Menu Framework");
 }
 
 } // namespace fhu::game

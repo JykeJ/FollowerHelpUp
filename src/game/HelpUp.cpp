@@ -449,7 +449,7 @@ bool ChooseAndBegin(double now, const std::vector<RE::Actor *> &followers)
     {
         const bool engineBleeding = player->IsBleedingOut() || ShadowOfSkyrimHolds();
         if (engineBleeding && !saidPlayerBleeding)
-            log::info("player: held down -- engine bleedout {}, Shadow of Skyrim holds {}, followers help me up {}, "
+            log::info("player: held down -- engine bleedout {}, Shadow of Skyrim holds {}, followers help you up {}, "
                       "counted as down {}, health {:.0f}",
                       player->IsBleedingOut(), ShadowOfSkyrimHolds(), CurrentDistances().helpPlayer,
                       BleedingOut(player), ReadStat(player, RE::ActorValue::kHealth).current);

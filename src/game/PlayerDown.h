@@ -9,11 +9,24 @@
 // Its player lies in an animation with full health, not the engine's bleedout,
 // so health cannot stand them up: only its own event can.
 
+#include <vector>
+
 namespace fhu::game
 {
 
 // Listen to every source. Once, when the game's data is loaded.
 void InstallPlayerDown();
+
+// A supported death-alternative mod found in this load order, with the one
+// setting of its own the help needs (empty when none).
+struct DefeatMod
+{
+    const char *name;
+    const char *plugin;
+    const char *needs;
+};
+// Those found when the game's data was loaded (InstallPlayerDown). Any thread after that.
+[[nodiscard]] const std::vector<DefeatMod> &DefeatModsLoaded() noexcept;
 
 // Forget what was heard: a load or a new game. The sources start over.
 void ForgetPlayerDown();

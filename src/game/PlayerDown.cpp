@@ -16,6 +16,8 @@ namespace
 // add their flag and their raise beside DAYMOYL's when they are supported.
 std::atomic<bool> g_daymoylDown{false};
 
+std::vector<DefeatMod> g_loaded;
+
 // Death Alternative's events: da_BeginBleedout is always the first of a
 // defeat; the others end the stretch in which a follower could help (it stood
 // the player up itself, or went on to a defeat scenario or a death).
@@ -54,12 +56,24 @@ void InstallPlayerDown()
         source->AddEventSink(&g_daymoylEvents);
     std::string found;
     if (auto *data = RE::TESDataHandler::GetSingleton())
-        for (const char *mod : {"daymoyl.esm", "Acheron.esm", "Shadow of Skyrim.esp"})
-            if (data->LookupModByName(mod))
-                found += fmt::format("{}{}", found.empty() ? "" : ", ", mod);
+        for (const DefeatMod &mod :
+             {DefeatMod{"Death Alternative", "daymoyl.esm", ""},
+              DefeatMod{"Acheron", "Acheron.esm", "keep Defeat Followers alongside Player off"},
+              DefeatMod{"Shadow of Skyrim", "Shadow of Skyrim.esp", "set its Bleedout Style to Animation"}})
+        {
+            if (!data->LookupModByName(mod.plugin))
+                continue;
+            g_loaded.push_back(mod);
+            found += fmt::format("{}{}", found.empty() ? "" : ", ", mod.plugin);
+        }
     log::info("player: followers help the player up when a death-alternative mod puts them down; supported and "
               "loaded: {}",
               found.empty() ? "none" : found);
+}
+
+const std::vector<DefeatMod> &DefeatModsLoaded() noexcept
+{
+    return g_loaded;
 }
 
 void ForgetPlayerDown()

@@ -72,8 +72,9 @@ mod adds the raise during the fight.
 costs 30% of your stamina as it costs a follower, with the same cover against blows. In a fight or
 out of one. Step away and it lets go at once, so a follower can come instead.
 
-Both have a switch in the menu (*Followers help me up*, *I help followers up*), saved with the run
-distances, on by default.
+Both have a switch in the menu (*Followers help you up*, *You help followers up*), saved with the run
+distances, on by default. *Followers help you up* is shown only when a supported defeat mod is
+installed, with the one setting of its own it needs.
 
 With Death Alternative installed, a raised follower also has its Incapacitated debuff taken off, as
 its own revive spell does; with Acheron, its downed followers are raised through Acheron's rescue.
@@ -85,7 +86,7 @@ How far a follower runs to help, in game units, 0 to 3072 (1536, the default, is
 
 - `SKSE\Plugins\FollowerHelpUp.ini`, `DefaultRunDistance`: one number for everyone.
 - With [SKSE Menu Framework](https://www.nexusmods.com/skyrimspecialedition/mods/120352)
-  installed: the page **Follower Help Up / Run distance** has a slider for each follower
+  installed: the page **Follower Help Up / Settings** has a slider for each follower
   near you (within about 58 m; one told to wait elsewhere is listed when they are back). A
   follower whose slider was moved keeps their own distance in the co-save; everyone else
   follows the ini.
