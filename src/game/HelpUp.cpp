@@ -4,6 +4,7 @@
 #include "core/Approach.h"
 #include "core/Choose.h"
 #include "core/HelpUp.h"
+#include "game/Acheron.h"
 #include "game/CombatArea.h"
 #include "game/HelpUpRing.h"
 #include "game/Log.h"
@@ -105,6 +106,9 @@ Stat ReadStat(RE::Actor *actor, RE::ActorValue av)
 bool BleedingOut(RE::Actor *actor)
 {
     if (actor && actor->IsPlayerRef() && PlayerDown())
+        return true;
+    // Acheron's defeated, the player and followers alike, lie in its own animation.
+    if (AcheronDefeated(actor))
         return true;
     return actor && actor->AsActorState() && actor->AsActorState()->IsBleedingOut();
 }
@@ -213,6 +217,8 @@ struct Paid
     bool stood = false;
     // Death Alternative's hold on them was taken off first (LiftDaymoylHold).
     bool daymoylLifted = false;
+    // Acheron was asked to stand them up (game/Acheron.h).
+    bool acheron = false;
 };
 
 // Death Alternative - Your Money or Your Life (daymoyl.esm) keeps a follower
@@ -255,7 +261,15 @@ Paid RaiseUp(RE::Actor *helper, RE::Actor *target)
         paid.daymoylLifted = LiftDaymoylHold(target);
         if (auto *owner = target->AsActorValueOwner(); owner && paid.health > 0.0f)
             owner->RestoreActorValue(RE::ActorValue::kHealth, paid.health);
-        paid.stood = !BleedingOut(target);
+        if (AcheronDefeated(target))
+        {
+            // Health does not stand Acheron's defeated up; its own rescue does, a moment later.
+            AcheronRescue(target);
+            paid.acheron = true;
+            paid.stood = true;
+        }
+        else
+            paid.stood = !BleedingOut(target);
     }
     if (helper && paid.stood)
     {
@@ -280,7 +294,9 @@ void Report(const Attempt &attempt, RE::Actor *helper, RE::Actor *target, HelpUp
         const std::string numbers = fmt::format("health {:.0f} of {:.0f}, +{:.0f}; stands at {:.0f}", paid.healthBefore,
                                                 paid.healthMax, paid.health, paid.threshold);
         what = paid.stood ? fmt::format("raised ({}; -{:.0f} stamina{})", numbers, paid.stamina,
-                                        paid.daymoylLifted ? "; Death Alternative's hold lifted" : "")
+                                        paid.daymoylLifted ? "; Death Alternative's hold lifted"
+                                        : paid.acheron     ? "; Acheron asked to rescue"
+                                                           : "")
                           : fmt::format("held by them, but they did NOT stand ({}) -- not counted, no stamina taken",
                                         numbers);
     }

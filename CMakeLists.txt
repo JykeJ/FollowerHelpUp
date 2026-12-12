@@ -121,6 +121,7 @@ if(FHU_PLUGIN)
         FollowerHelpUp
         SOURCES
             src/plugin.cpp
+            src/game/Acheron.cpp
             src/game/CombatArea.cpp
             src/game/HelpUp.cpp
             src/game/HelpUpRing.cpp

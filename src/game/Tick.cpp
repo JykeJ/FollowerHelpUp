@@ -2,6 +2,7 @@
 
 #include "core/Distances.h"
 #include "core/Wake.h"
+#include "game/Acheron.h"
 #include "game/HelpUp.h"
 #include "game/Log.h"
 #include "game/Party.h"
@@ -215,6 +216,15 @@ void InstallTick()
     {
         g_alwaysLooking.store(true);
         log::warn("tick: the game's events cannot be listened for -- looking every {} ms instead",
+                  kLookEvery.count());
+    }
+
+    // shortcut: Acheron defeats without a bleedout event to wake on, so with it
+    // loaded the tick looks every half second; listen to OnActorDefeated if this ever costs.
+    if (AcheronLoaded())
+    {
+        g_alwaysLooking.store(true);
+        log::info("tick: Acheron is loaded -- looking every {} ms, since its defeats send no bleedout event",
                   kLookEvery.count());
     }
 
