@@ -10,6 +10,7 @@
 #include "game/HelpUpRing.h"
 #include "game/Log.h"
 #include "game/Menu.h"
+#include "game/PlayerDown.h"
 #include "game/PlayerPulse.h"
 #include "game/Save.h"
 #include "game/Settings.h"
@@ -29,6 +30,7 @@ void OnMessage(SKSE::MessagingInterface::Message *message)
         fhu::game::InstallMenu();
         fhu::game::InstallHelpUpRings();
         fhu::game::InstallPlayerPulse();
+        fhu::game::InstallPlayerDown();
         break;
 
     // Before the game writes a save: no area of ours may be in it switched
@@ -66,6 +68,7 @@ void OnMessage(SKSE::MessagingInterface::Message *message)
 
         const auto lock = fhu::game::LockState();
         fhu::game::LoadSettings();
+        fhu::game::ForgetPlayerDown();
         fhu::game::ResetHelpUps();
         fhu::game::ResetTick();
         break;

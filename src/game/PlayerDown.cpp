@@ -1,0 +1,84 @@
+#include "game/PlayerDown.h"
+
+#include "game/Log.h"
+#include "game/Tick.h"
+
+#include <atomic>
+#include <string_view>
+
+namespace fhu::game
+{
+namespace
+{
+
+// shortcut: one source; Acheron, Shadow of Skyrim and our own bleedout each
+// add their flag and their raise beside DAYMOYL's when they are supported.
+std::atomic<bool> g_daymoylDown{false};
+
+// Death Alternative's events: da_BeginBleedout is always the first of a
+// defeat; the others end the stretch in which a follower could help (it stood
+// the player up itself, or went on to a defeat scenario or a death).
+class DaymoylEvents final : public RE::BSTEventSink<SKSE::ModCallbackEvent>
+{
+  public:
+    RE::BSEventNotifyControl ProcessEvent(const SKSE::ModCallbackEvent *event,
+                                          RE::BSTEventSource<SKSE::ModCallbackEvent> *) override
+    {
+        const char *raw = event ? event->eventName.c_str() : nullptr;
+        if (!raw)
+            return RE::BSEventNotifyControl::kContinue;
+        const std::string_view name = raw;
+        if (name == "da_BeginBleedout")
+        {
+            g_daymoylDown = true;
+            log::info("player: down by Death Alternative");
+            RouseTick();
+        }
+        else if (name == "da_EndBleedout" || name == "da_BeginBlackout" || name == "da_BeginDying" ||
+                 name == "da_BeginDrowning")
+        {
+            if (g_daymoylDown.exchange(false))
+                log::info("player: no longer down by Death Alternative ({})", name);
+        }
+        return RE::BSEventNotifyControl::kContinue;
+    }
+};
+DaymoylEvents g_daymoylEvents;
+
+} // namespace
+
+void InstallPlayerDown()
+{
+    if (auto *source = SKSE::GetModCallbackEventSource())
+        source->AddEventSink(&g_daymoylEvents);
+    const bool daymoyl = RE::TESDataHandler::GetSingleton() &&
+                         RE::TESDataHandler::GetSingleton()->LookupModByName("daymoyl.esm");
+    log::info("player: followers help the player up when {}", daymoyl ? "Death Alternative puts them down"
+                                                                       : "a supported death-alternative mod puts "
+                                                                         "them down (none loaded)");
+}
+
+void ForgetPlayerDown()
+{
+    g_daymoylDown = false;
+}
+
+bool PlayerDown() noexcept
+{
+    return g_daymoylDown.load();
+}
+
+bool RaisePlayer(float healthShare)
+{
+    if (!g_daymoylDown.load())
+        return false;
+    auto *player = RE::PlayerCharacter::GetSingleton();
+    auto *owner = player ? player->AsActorValueOwner() : nullptr;
+    // Added to the few points it stands the player up with itself.
+    const float health = owner ? healthShare * owner->GetPermanentActorValue(RE::ActorValue::kHealth) : 0.0f;
+    SKSE::ModCallbackEvent event{"da_StartRecoverSequence", "", health, nullptr};
+    SKSE::GetModCallbackEventSource()->SendEvent(&event);
+    return true;
+}
+
+} // namespace fhu::game

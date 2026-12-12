@@ -45,6 +45,16 @@ void __stdcall Render()
         return;
     }
 
+    bool helpPlayer = CurrentDistances().helpPlayer;
+    if (Im::Checkbox("Followers help me up", &helpPlayer))
+    {
+        CurrentDistances().helpPlayer = helpPlayer;
+        log::info("menu: followers help the player up: {}", helpPlayer ? "on" : "off");
+    }
+    Im::TextDisabled("%s", "When a death-alternative mod puts you down instead of letting you die. "
+                           "Supported: Death Alternative - Your Money or Your Life.");
+    Im::Separator();
+
     if (roster.empty())
         Im::TextUnformatted("No followers near you. A follower told to wait elsewhere is listed when they are back.");
 

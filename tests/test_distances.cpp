@@ -173,3 +173,18 @@ TEST_CASE("a follower gets a slider only while they are near the player", "[dist
     REQUIRE_FALSE(IsNearPlayer(std::numeric_limits<float>::quiet_NaN()));
     REQUIRE_FALSE(IsNearPlayer(-1.0f));
 }
+
+TEST_CASE("whether followers help the player up is kept in the same record, on unless switched off", "[distances]")
+{
+    Distances distances;
+    REQUIRE(distances.helpPlayer);
+    distances.helpPlayer = false;
+    const auto back = DistancesFromJson(DistancesToJson(distances));
+    REQUIRE(back.has_value());
+    REQUIRE_FALSE(back->helpPlayer);
+    // A record from before the switch existed reads as on.
+    REQUIRE(DistancesFromJson(R"({"followers":[]})")->helpPlayer);
+    // Clearing the record (a load, a new game) puts it back on.
+    distances.Clear();
+    REQUIRE(distances.helpPlayer);
+}

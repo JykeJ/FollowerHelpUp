@@ -129,6 +129,7 @@ if(FHU_PLUGIN)
             src/game/Party.cpp
             src/game/PlayerPulse.cpp
             src/game/PlayTime.cpp
+            src/game/PlayerDown.cpp
             src/game/Save.cpp
             src/game/Settings.cpp
             src/game/State.cpp

@@ -40,6 +40,10 @@ class Distances
 
     friend bool operator==(const Distances &, const Distances &) = default;
 
+    // Whether followers help the player up when a death-alternative mod puts
+    // them down (game/PlayerDown.h). The menu's switch; saved with the distances.
+    bool helpPlayer{true};
+
   private:
     std::vector<FollowerDistance> entries_;
 };

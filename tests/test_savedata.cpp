@@ -138,3 +138,13 @@ TEST_CASE("save data: how much of a record is taken off the save", "[savedata]")
     REQUIRE(fhu::CarriesRecord(fhu::kMaxCarriedBytes));
     REQUIRE_FALSE(fhu::CarriesRecord(fhu::kMaxCarriedBytes + 1));
 }
+
+TEST_CASE("save data: the help-the-player switch turned off is saved even with no slider touched", "[savedata]")
+{
+    Distances distances;
+    REQUIRE(WriteSave(distances, {}).empty()); // nothing of ours to keep
+    distances.helpPlayer = false;
+    const auto records = WriteSave(distances, {});
+    REQUIRE(records.size() == 1);
+    REQUIRE_FALSE(ReadSave(records).distances.helpPlayer);
+}

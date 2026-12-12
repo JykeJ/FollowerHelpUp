@@ -7,7 +7,7 @@ No scripts, no plugin file (.esp), no packages, no forms of its own. The followe
 helps is never taken out of combat: the engine's own combat AI is nudged towards the
 fallen and goes on blocking and swinging at whatever is in the way.
 
-The player is not part of it in this version: followers help followers.
+Followers also help the player up, when a death-alternative mod puts the player down (see below).
 
 **Status:** 0.1.0, built and played on Skyrim SE 1.6.1170. Licence: GPL-3.0.
 
@@ -42,6 +42,22 @@ The numbers that keep it from being a free revive:
 - an attempt that gets nowhere is given up after 20 s by the fallen;
 - a helper whose attempt failed fights on for 5 s before trying again;
 - one helper per fallen, one fallen per helper.
+
+## The player
+
+Vanilla Skyrim has no downed state for the player, so this works only with a death-alternative
+mod that puts the player down. Supported so far: **Death Alternative - Your Money or Your Life**.
+When it puts you down, a follower runs over, the ring fills over you, and when it is full the mod
+asks Death Alternative to stand you up with the same share of health a follower gets. The same
+rules apply as for a follower (run distance, stamina, once a fight). Death Alternative still has
+its own clock: if no follower gets there in time, it stands you up itself or goes on to its defeat
+scenario, as it would without this mod.
+
+With Death Alternative installed, a follower raised by another also has Death Alternative's
+Incapacitated debuff taken off, as Death Alternative's own revive spell does; otherwise it knocks
+them down again ten seconds later.
+
+The menu's *Followers help me up* switch turns this off for the current save.
 
 ## Run distance
 

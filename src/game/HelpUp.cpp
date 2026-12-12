@@ -8,6 +8,7 @@
 #include "game/HelpUpRing.h"
 #include "game/Log.h"
 #include "game/Party.h"
+#include "game/PlayerDown.h"
 #include "game/Settings.h"
 #include "game/State.h"
 #include "game/PlayTime.h"
@@ -99,8 +100,12 @@ Stat ReadStat(RE::Actor *actor, RE::ActorValue av)
     return {current, current - actor->GetActorValueModifier(RE::ACTOR_VALUE_MODIFIER::kDamage, av)};
 }
 
+// The player counts as down while a death-alternative mod has them down too
+// (game/PlayerDown.h): those lie in an animation, not the engine's bleedout.
 bool BleedingOut(RE::Actor *actor)
 {
+    if (actor && actor->IsPlayerRef() && PlayerDown())
+        return true;
     return actor && actor->AsActorState() && actor->AsActorState()->IsBleedingOut();
 }
 
@@ -238,11 +243,20 @@ Paid RaiseUp(RE::Actor *helper, RE::Actor *target)
     paid.healthBefore = health.current;
     paid.healthMax = health.max;
     paid.threshold = ThresholdOf(target);
-    paid.health = RaiseAmount(health.current, health.max, paid.threshold, g_style.raiseHealth);
-    paid.daymoylLifted = LiftDaymoylHold(target);
-    if (auto *owner = target->AsActorValueOwner(); owner && paid.health > 0.0f)
-        owner->RestoreActorValue(RE::ActorValue::kHealth, paid.health);
-    paid.stood = !BleedingOut(target);
+    if (target->IsPlayerRef() && PlayerDown())
+    {
+        // The mod that has them down stands them up when it hears it, a moment later.
+        paid.health = g_style.raiseHealth * health.max;
+        paid.stood = RaisePlayer(g_style.raiseHealth);
+    }
+    else
+    {
+        paid.health = RaiseAmount(health.current, health.max, paid.threshold, g_style.raiseHealth);
+        paid.daymoylLifted = LiftDaymoylHold(target);
+        if (auto *owner = target->AsActorValueOwner(); owner && paid.health > 0.0f)
+            owner->RestoreActorValue(RE::ActorValue::kHealth, paid.health);
+        paid.stood = !BleedingOut(target);
+    }
     if (helper && paid.stood)
     {
         const Stat stamina = ReadStat(helper, RE::ActorValue::kStamina);
@@ -397,8 +411,13 @@ bool ChooseAndBegin(double now, const std::vector<RE::Actor *> &followers)
 {
     std::vector<RE::Actor *> down;
     std::vector<FallenSeen> fallen;
-    for (RE::Actor *actor : followers)
+    std::vector<RE::Actor *> maybeDown = followers;
+    if (CurrentDistances().helpPlayer)
+        maybeDown.push_back(RE::PlayerCharacter::GetSingleton());
+    for (RE::Actor *actor : maybeDown)
     {
+        if (!actor)
+            continue;
         if (!BleedingOut(actor) || actor->IsDead() || !actor->Is3DLoaded())
             continue;
         const std::uint32_t id = actor->GetFormID();

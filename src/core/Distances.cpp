@@ -52,6 +52,7 @@ void Distances::Set(std::string_view key, std::string_view name, float runDistan
 void Distances::Clear()
 {
     entries_.clear();
+    helpPlayer = true;
 }
 
 bool IsNearPlayer(float distance) noexcept
@@ -87,7 +88,7 @@ std::string DistancesToJson(const Distances &distances)
     nlohmann::json followers = nlohmann::json::array();
     for (const FollowerDistance &entry : distances.Entries())
         followers.push_back({{"key", entry.key}, {"name", entry.name}, {"runDistance", entry.runDistance}});
-    const nlohmann::json root = {{"followers", std::move(followers)}};
+    const nlohmann::json root = {{"followers", std::move(followers)}, {"helpPlayer", distances.helpPlayer}};
     // A name that is not UTF-8 (a mod's follower, a code page) is written
     // with its bad bytes replaced rather than thrown over: this runs while
     // the game saves.
@@ -101,6 +102,8 @@ std::optional<Distances> DistancesFromJson(std::string_view json)
         return std::nullopt;
 
     Distances distances;
+    if (const auto help = root.find("helpPlayer"); help != root.end() && help->is_boolean())
+        distances.helpPlayer = help->get<bool>();
     const auto followers = root.find("followers");
     if (followers == root.end())
         return distances;
