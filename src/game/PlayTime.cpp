@@ -29,6 +29,9 @@ PlayClock g_clock;
     // turns their AI off): the game still runs for the follower coming over.
     if (PlayerDown())
         return true;
+    // So may the engine's own bleedout of the player (Shadow of Skyrim, seen 2026-12-12).
+    if (auto *player = RE::PlayerCharacter::GetSingleton(); player && player->IsBleedingOut())
+        return true;
     // Not paused, and still not running: the end of a load, behind the fade,
     // where the player is not updated yet (core/PlayClock.h, PulseFelt).
     return PulseFelt(realSeconds, LastPlayerPulse(), PlayerPulseKnown());
