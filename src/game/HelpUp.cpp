@@ -439,6 +439,21 @@ bool ChooseAndBegin(double now, const std::vector<RE::Actor *> &followers)
 {
     std::vector<RE::Actor *> down;
     std::vector<FallenSeen> fallen;
+    // Said once each time the player goes into the engine's own bleedout: why
+    // they are or are not counted as down (Shadow of Skyrim, seen 2026-12-12:
+    // followers did not come and the log said nothing of the player).
+    static bool saidPlayerBleeding = false;
+    if (auto *player = RE::PlayerCharacter::GetSingleton())
+    {
+        const bool engineBleeding = player->IsBleedingOut();
+        if (engineBleeding && !saidPlayerBleeding)
+            log::info("player: in the engine's bleedout -- followers help me up {}, Shadow of Skyrim running {}, "
+                      "no-recovery flag {}, counted as down {}, health {:.0f}",
+                      CurrentDistances().helpPlayer, ShadowOfSkyrimRunning(),
+                      player->GetActorRuntimeData().boolFlags.all(RE::Actor::BOOL_FLAGS::kNoBleedoutRecovery),
+                      BleedingOut(player), ReadStat(player, RE::ActorValue::kHealth).current);
+        saidPlayerBleeding = engineBleeding;
+    }
     std::vector<RE::Actor *> maybeDown = followers;
     if (CurrentDistances().helpPlayer)
         maybeDown.push_back(RE::PlayerCharacter::GetSingleton());
