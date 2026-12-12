@@ -81,7 +81,8 @@ enum class HelpUpEnd : std::uint8_t
     Unreached,  // run over to them, and not there in time or not getting closer
     HelperHurt, // the helper's own health is too low to go on
     CombatOver, // the fight ended; the engine stands them up itself
-    Abandoned   // the save or a load ended it
+    Abandoned,  // the save or a load ended it
+    WalkedAway  // the player helping stepped out of reach
 };
 
 [[nodiscard]] const char *ToString(HelpUpEnd end) noexcept;
@@ -129,6 +130,9 @@ struct HelpUpSeen
     bool helperKnocked{false}; // staggered, knocked down, getting up, ragdolled
     // The helper's health as a share of their maximum.
     float helperHealthShare{1.0f};
+    // The helper is the player, who goes nowhere on their own: a step out of
+    // reach ends the attempt, so a downed follower is not held for one who walked past.
+    bool helperLeavesWhenAway{false};
 };
 
 // The step from what is seen. Everything that makes the raise pointless or

@@ -110,6 +110,9 @@ bool BleedingOut(RE::Actor *actor)
     // Acheron's defeated, the player and followers alike, lie in its own animation.
     if (AcheronDefeated(actor))
         return true;
+    // Shadow of Skyrim's player in bleedout outside its window is on the way to its blackout.
+    if (actor && actor->IsPlayerRef() && ShadowOfSkyrimRunning() && !ShadowOfSkyrimHolds())
+        return false;
     return actor && actor->AsActorState() && actor->AsActorState()->IsBleedingOut();
 }
 
@@ -329,6 +332,7 @@ bool Step(Attempt &attempt, double now)
     seen.helperAble = helper && !Down(helper) && helper->Is3DLoaded() && (InParty(helper) || helper->IsPlayerRef());
     seen.helperInCombat = helper && (helper->IsInCombat() || helper->IsPlayerRef());
     seen.helperKnocked = Knocked(helper);
+    seen.helperLeavesWhenAway = helper && helper->IsPlayerRef();
     seen.targetPresent = target && !target->IsDead() && target->Is3DLoaded();
     seen.targetDown = BleedingOut(target);
     seen.distance = DistanceBetween(helper, target);

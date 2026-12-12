@@ -56,11 +56,14 @@ When one of them puts you down, a follower runs over, the ring fills over you, a
 the mod asks that mod to stand you up, with the same share of health a follower gets. A follower
 goes to you before a downed follower; otherwise the rules are a follower's (run distance, stamina,
 once a fight). Each of these mods keeps its own clock: if no follower gets there in time, it stands
-you up itself or goes on to its defeat scenario, as it would without this mod. Shadow of Skyrim's
-window is short (6 s by default), so only a follower already near makes it.
+you up itself or goes on to its defeat scenario, as it would without this mod. Shadow of Skyrim
+keeps you down 6 s by default, or 36 s while a follower of yours is still standing (its *Allow
+revive* option, on by default); when your followers win the fight it stands you up itself. This
+mod adds the raise during the fight.
 
 **You help followers up.** Stand by a downed follower: the ring fills while you stay, and the raise
-costs your stamina as it costs a follower. In a fight or out of one.
+costs 30% of your stamina as it costs a follower, with the same cover against blows. In a fight or
+out of one. Step away and it lets go at once, so a follower can come instead.
 
 Both have a switch in the menu (*Followers help me up*, *I help followers up*), saved with the run
 distances, on by default.

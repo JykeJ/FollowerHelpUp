@@ -167,7 +167,8 @@ TEST_CASE("an attempt with nothing left to do ends at once, without a rest", "[h
                            HelpUpEnd::CombatOver, HelpUpEnd::Abandoned})
         REQUIRE_FALSE(RestsAfter(end));
     for (const auto end : {HelpUpEnd::None, HelpUpEnd::Raised, HelpUpEnd::AlreadyUp, HelpUpEnd::TargetGone,
-                           HelpUpEnd::HelperDown, HelpUpEnd::Timeout, HelpUpEnd::CombatOver, HelpUpEnd::Abandoned})
+                           HelpUpEnd::HelperDown, HelpUpEnd::Timeout, HelpUpEnd::CombatOver, HelpUpEnd::Abandoned,
+                           HelpUpEnd::WalkedAway})
         REQUIRE(std::string(ToString(end)) != "?");
 }
 
@@ -381,4 +382,17 @@ TEST_CASE("between two steps the ring fills at the pace of the moment, and stand
     HelpUpStyle instant = kStyle;
     instant.holdSeconds = 0.0;
     REQUIRE(HelpUpFillRate(state, instant) == 0.0f);
+}
+
+TEST_CASE("the player helping who steps away lets go at once; a follower only pauses", "[helpup]")
+{
+    HelpUpState player = BeginHelpUp(0.0, kStyle);
+    HelpUpSeen away = ByThem(kStyle.reach + 50.0f);
+    away.helperLeavesWhenAway = true;
+    REQUIRE(AdvanceHelpUp(player, ByThem(), 0.5, kStyle) == HelpUpEnd::None);
+    REQUIRE(AdvanceHelpUp(player, away, 1.0, kStyle) == HelpUpEnd::WalkedAway);
+    REQUIRE_FALSE(RestsAfter(HelpUpEnd::WalkedAway));
+
+    HelpUpState follower = BeginHelpUp(0.0, kStyle);
+    REQUIRE(AdvanceHelpUp(follower, ByThem(kStyle.reach + 50.0f), 1.0, kStyle) == HelpUpEnd::None);
 }

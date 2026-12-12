@@ -59,6 +59,8 @@ const char *ToString(HelpUpEnd end) noexcept
         return "the fight is over";
     case HelpUpEnd::Abandoned:
         return "abandoned";
+    case HelpUpEnd::WalkedAway:
+        return "walked away";
     }
     return "?";
 }
@@ -135,6 +137,8 @@ HelpUpEnd AdvanceHelpUp(HelpUpState &state, const HelpUpSeen &seen, double now, 
     // lost, counted once per break by what broke it. (Until 2026-12-11 a
     // break began the moment again from nothing, and a helper knocked two or
     // three times in a few seconds never got there.)
+    if (seen.helperLeavesWhenAway && seen.distance > style.reach)
+        return HelpUpEnd::WalkedAway;
     const bool clear = !seen.helperKnocked && !(seen.distance > style.reach);
     if (clear)
         state.held += (std::max)(0.0, now - state.lastStepAt);

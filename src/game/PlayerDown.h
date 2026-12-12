@@ -27,6 +27,8 @@ void ForgetPlayerDown();
 // its scripts 1.3.4, 2026-12-12). So the usual raise works; this says the
 // player will stand a moment after it, not at once.
 [[nodiscard]] bool ShadowOfSkyrimHolds();
+// Its quest runs: the mod is switched on.
+[[nodiscard]] bool ShadowOfSkyrimRunning();
 
 // Ask the source that has the player down to stand them up, with this share
 // of their maximum health. False when no source has them down. Game thread.

@@ -68,14 +68,21 @@ bool PlayerDown() noexcept
     return g_daymoylDown.load();
 }
 
-bool ShadowOfSkyrimHolds()
+bool ShadowOfSkyrimRunning()
 {
     static RE::TESQuest *const quest = [] {
         auto *data = RE::TESDataHandler::GetSingleton();
         return data ? data->LookupForm<RE::TESQuest>(0x80A, "Shadow of Skyrim.esp") : nullptr; // _ShadowOfSkyrimQuest
     }();
+    return quest && quest->IsRunning();
+}
+
+bool ShadowOfSkyrimHolds()
+{
     auto *player = RE::PlayerCharacter::GetSingleton();
-    return quest && quest->IsRunning() && player && player->IsBleedingOut();
+    // Its window sets "no recovery"; without it (alternate death off) the screen is already fading out.
+    return ShadowOfSkyrimRunning() && player && player->IsBleedingOut() &&
+           player->GetActorRuntimeData().boolFlags.all(RE::Actor::BOOL_FLAGS::kNoBleedoutRecovery);
 }
 
 bool RaisePlayer(float healthShare)
