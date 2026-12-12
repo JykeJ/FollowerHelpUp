@@ -55,8 +55,9 @@ death-alternative mod that puts you down. Supported:
   beat, Acheron starts its defeat event at once. So keep *Defeat Followers alongside Player* off
   (on, it downs your followers with you, and nobody is left to help), and set *Mid Combat Event
   Chance* to 0% if its in-fight events should not cut a rescue short.
-- **Shadow of Skyrim** (in its default alternate-death mode), with its *Bleedout Style* set to
-  **Animation**: in *Physics* the ragdoll can throw you far, and followers often do not reach you
+- **Shadow of Skyrim** (in its default alternate-death mode), with its *Bleedout Timer* raised to
+  20 s or more (at the default 6 s its defeat event usually starts before a follower arrives) and
+  its *Bleedout Style* set to **Animation**: in *Physics* the ragdoll can throw you far, and followers often do not reach you
   before the fight ends (Shadow of Skyrim then stands you up itself once they win)
 
 When one of them puts you down, a follower runs over, the ring fills over you, and when it is full

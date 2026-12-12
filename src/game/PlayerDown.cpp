@@ -25,8 +25,9 @@ std::vector<DefeatMod> g_supported{
      "while they are still fighting the enemy that beat you; if you were its last target, Acheron starts its "
      "defeat event at once."},
     {"Shadow of Skyrim", "Shadow of Skyrim.esp",
-     "Set Bleedout Style to Animation: with Physics the ragdoll can throw you out of reach. Keep Allow Revive on, "
-     "so you stay down longer while a follower is standing."},
+     "Set Bleedout Style to Animation: with Physics the ragdoll can throw you out of reach. Raise Bleedout Timer "
+     "to 20 s or more: at its default of 6 s its defeat event usually starts before a follower gets to you. Keep "
+     "Allow Revive on, so you stay down longer while a follower is standing."},
 };
 
 // Death Alternative's events: da_BeginBleedout is always the first of a
