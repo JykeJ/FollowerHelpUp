@@ -1,0 +1,20 @@
+#pragma once
+// FollowerHelpUp.ini, read from the game's folder. What the text means is
+// core's (core/Settings.h).
+
+#include "core/Settings.h"
+
+namespace fhu::game
+{
+
+// The settings the mod is running on. Read and replaced with the state lock
+// held (game/State.h), the one load at plugin start aside.
+[[nodiscard]] const Settings &CurrentSettings();
+
+// Reads Data/SKSE/Plugins/FollowerHelpUp.ini, says in the log what it could
+// not use, and sets the log's level. An absent file is the defaults. Called
+// when the plugin loads and again whenever a save is loaded, so a number can
+// be changed without restarting the game.
+void LoadSettings();
+
+} // namespace fhu::game

@@ -1,0 +1,179 @@
+// Our own code, first written in our fork of Follower Tactics (branch helpup-prompt).
+#pragma once
+// A follower raising one of the party from bleedout.
+//
+// Not a full heal: the one raised stands with a share of their health
+// (30%), enough to fight on and less than a healing spell or a potion
+// gives -- and never below the engine's own threshold for standing them
+// up, which a record may set higher. Vanilla bleedout itself is left as it
+// is; this only ends it sooner. The price is the helper's: they must stay by
+// the fallen, not knocked about, for a moment (3 s), fighting on all the
+// while within a small circle about them; a stagger or being pushed away
+// starts that moment again, and after a while (6 s) the attempt is given
+// up. Only a raise succeeds pays: a share of the helper's stamina, the
+// engine's own value, so a stamina overhaul's exhaustion comes along with
+// it. Once a fight per one raised. No Skyrim.
+
+#include "core/Approach.h"
+#include "core/Settings.h"
+
+#include <cstdint>
+
+namespace fhu
+{
+
+// The tuning a player can change (one day a follower's traits, which would
+// adjust these per follower; nothing here asks where they came from).
+struct HelpUpStyle
+{
+    // How close the fallen must be: a step or two. Within it the rule
+    // fires and the helper stays; further, it waits.
+    float reach{200.0f};
+    // How long the helper must stay by them, not knocked about, in all: it
+    // adds up over the attempt (3 s since 2026-12-06, when a ring over the
+    // fallen began to show it; in one go until 2026-12-11).
+    double holdSeconds{3.0};
+    // How long an attempt by them may take in all before it is given up.
+    // Not a limit a helper under blows is meant to run into (at 6 s they
+    // did, four times in seven): the end of one that is getting nowhere.
+    double maxSeconds{20.0};
+    // What a raise costs the helper: this share of their maximum stamina,
+    // paid on success. Zero is free.
+    float staminaCost{0.30f};
+    // The share of their maximum health the one raised stands with
+    // (decided 2026-12-04, after play: 30%).
+    float raiseHealth{0.30f};
+    // After an attempt given up, how long the helper fights on before
+    // trying again.
+    double restSeconds{5.0};
+    // A helper whose own health is under this share of their maximum lets
+    // go and fights on: not worth going down for.
+    float bailHealth{0.25f};
+    // While they hold by the fallen, this share of the health the helper
+    // loses is given back to them: bent over someone, they are covered.
+    float shield{0.5f};
+
+    static constexpr float kReachMin = 100.0f, kReachMax = 600.0f;
+    static constexpr double kHoldMin = 0.0, kHoldMax = 10.0;
+    static constexpr double kMaxMin = 1.0, kMaxMax = 30.0;
+    static constexpr float kCostMin = 0.0f, kCostMax = 1.0f;
+    static constexpr float kRaiseMin = 0.05f, kRaiseMax = 0.9f;
+    static constexpr double kRestMin = 0.0, kRestMax = 30.0;
+    static constexpr float kBailMin = 0.0f, kBailMax = 0.9f;
+    static constexpr float kShieldMin = 0.0f, kShieldMax = 1.0f;
+
+    [[nodiscard]] HelpUpStyle Clamped() const noexcept;
+    [[nodiscard]] bool operator==(const HelpUpStyle &) const = default;
+};
+
+// The tuning the ini's [Balance] describes: its seconds as they are, its
+// percents as shares, everything else the defaults.
+[[nodiscard]] HelpUpStyle StyleOf(const Settings &settings) noexcept;
+
+enum class HelpUpEnd : std::uint8_t
+{
+    None,       // still at it
+    Raised,     // they stood the moment out: the fallen is raised
+    AlreadyUp,  // the fallen stood up some other way: a heal, the engine's own recovery
+    TargetGone, // the fallen is dead or unloaded
+    HelperDown, // the helper is bleeding out, dead or unloaded
+    Timeout,    // not a clear moment by them in the time allowed
+    Unreached,  // run over to them, and not there in time or not getting closer
+    HelperHurt, // the helper's own health is too low to go on
+    CombatOver, // the fight ended; the engine stands them up itself
+    Abandoned   // the save or a load ended it
+};
+
+[[nodiscard]] const char *ToString(HelpUpEnd end) noexcept;
+
+// Whether the helper should rest from helping after this end.
+[[nodiscard]] bool RestsAfter(HelpUpEnd end) noexcept;
+
+struct HelpUpState
+{
+    double startedAt{0.0};
+    double deadline{0.0};
+    // How long they have stayed by them, not knocked about, in all: it adds
+    // up over the attempt, and a knock or a step too far only stops it
+    // adding (until 2026-12-11 it began again from nothing).
+    double held{0.0};
+    double lastStepAt{0.0}; // the last step, for how long the one before it lasted
+    double outOfCombatSince{-1.0}; // the helper first seen out of the fight; -1 while in it
+    // Run to help up, from further than the reach: the walk over first, as
+    // a walk's (core/Approach.h -- its time by the distance, its stall, its
+    // clocks standing still while knocked about), and the moment by them
+    // once within reach.
+    bool walking{false};
+    ApproachState walk{};
+    // What broke the moment by them, for the log: how many times a clear
+    // stretch was ended by a knock, and by a step out of reach. A knock
+    // that lasts several ticks is one.
+    int knocks{0};
+    int strays{0};
+    bool clear{true}; // the last step was a clear one
+};
+
+// An attempt begun `distance` from the fallen. With `run`, and from further
+// than the reach, a walk over comes first, bounded by `maxWalkSeconds`.
+[[nodiscard]] HelpUpState BeginHelpUp(double now, const HelpUpStyle &style, float distance = 0.0f, bool run = false,
+                                      double maxWalkSeconds = kApproachMaxSeconds) noexcept;
+
+// What the game reads each tick while an attempt lasts.
+struct HelpUpSeen
+{
+    bool targetPresent{true}; // alive, loaded
+    bool targetDown{true};    // still bleeding out
+    float distance{0.0f};     // helper to the fallen, centre to centre
+    bool helperAble{true};    // alive, loaded, not bleeding out
+    bool helperInCombat{true};
+    bool helperKnocked{false}; // staggered, knocked down, getting up, ragdolled
+    // The helper's health as a share of their maximum.
+    float helperHealthShare{1.0f};
+};
+
+// The step from what is seen. Everything that makes the raise pointless or
+// impossible is asked first; a knock or a step too far stops the time by
+// them adding up rather than ending the attempt, and only the helper's own
+// health, the fight ending or the time allowed does.
+[[nodiscard]] HelpUpEnd AdvanceHelpUp(HelpUpState &state, const HelpUpSeen &seen, double now,
+                                      const HelpUpStyle &style) noexcept;
+
+// How far the time by them has come, 0 to 1, for the look of it (a ring
+// over the fallen filling as the helper stays): nothing while still running
+// over, else the share of `holdSeconds` stood so far, waiting where it is
+// while the last step was a broken one. A moment of no length is always
+// full.
+[[nodiscard]] float HelpUpProgress(const HelpUpState &state, double now, const HelpUpStyle &style) noexcept;
+
+// How fast that share grows between two steps, per second, for a ring drawn
+// every frame but told only at each step: nothing while running over or
+// while the last step was a broken one.
+[[nodiscard]] float HelpUpFillRate(const HelpUpState &state, const HelpUpStyle &style) noexcept;
+
+// How much health to give back to a helper holding by the fallen, who had
+// `before` at the last step and has `now`: `share` of what they lost, all of
+// it at the most, and nothing if they lost nothing.
+[[nodiscard]] float ShieldRefund(float before, float now, float share) noexcept;
+
+// The health at which the engine stands someone up from bleedout: their
+// own value where the record overrides it (an NPC's Bleedout Override),
+// else the game's share (fBleedoutDefault, 0.15 in Skyrim.esm) of their
+// maximum health -- as 1.6.1170's 26389 works it out.
+[[nodiscard]] float BleedoutThreshold(bool overridden, float overrideHealth, float defaultShare,
+                                      float maxHealth) noexcept;
+
+// The least a raise restores, whatever the fallen has. The engine stands
+// someone up when health is restored to them -- the check is in that call --
+// not when their health is merely over the threshold: one who lay with
+// health enough was "raised" by +0, which is no call at all, and stayed down
+// (seen in play 2026-12-11).
+inline constexpr float kRaiseNudge = 1.0f;
+
+// How much health to restore to raise them: up to `share` of their maximum,
+// or a point over the engine's threshold where that is higher, so they do
+// stand; and kRaiseNudge at the least, if they are there already (the engine
+// itself does not restore past their maximum). Nothing only for one with no
+// health to have.
+[[nodiscard]] float RaiseAmount(float currentHealth, float maxHealth, float threshold, float share) noexcept;
+
+} // namespace fhu

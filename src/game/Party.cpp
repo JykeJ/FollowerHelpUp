@@ -1,0 +1,69 @@
+#include "game/Party.h"
+
+#include "core/FollowerKey.h"
+
+namespace fhu::game
+{
+
+namespace
+{
+
+// Where a form is defined, as core's key wants it: nowhere, for one made
+// while the game ran or one with no file behind it.
+[[nodiscard]] FormOrigin OriginOf(const RE::TESForm *form)
+{
+    if (!form || form->IsDynamicForm())
+        return {};
+    const RE::TESFile *definedIn = form->GetFile(0);
+    if (!definedIn)
+        return {};
+    return {definedIn->GetFilename(), form->GetLocalFormID()};
+}
+
+} // namespace
+
+bool InParty(RE::Actor *actor)
+{
+    if (!actor || actor->IsDead() || !actor->IsPlayerTeammate())
+        return false;
+    // With the player by magic, not by choice.
+    if (actor->IsSummoned() || actor->IsCommandedActor())
+        return false;
+    return actor->HasKeywordString("ActorTypeNPC");
+}
+
+std::vector<RE::Actor *> PartyNearby()
+{
+    std::vector<RE::Actor *> party;
+    const auto *lists = RE::ProcessLists::GetSingleton();
+    if (!lists)
+        return party;
+    for (const RE::ActorHandle &handle : lists->highActorHandles)
+        if (const auto actor = handle.get(); InParty(actor.get()))
+            party.push_back(actor.get());
+    return party;
+}
+
+std::string NameOf(RE::Actor *actor)
+{
+    const char *name = actor ? actor->GetDisplayFullName() : nullptr;
+    return name && name[0] != '\0' ? std::string(name) : std::string("someone");
+}
+
+std::string NameAndId(RE::Actor *actor)
+{
+    if (!actor)
+        return "nobody";
+    return fmt::format("{} ({:08X})", NameOf(actor), actor->GetFormID());
+}
+
+Who WhoIs(RE::Actor *actor)
+{
+    Who who;
+    who.name = NameOf(actor);
+    if (actor)
+        who.key = FollowerKeyOf(OriginOf(actor->GetActorBase()), OriginOf(actor), actor->GetFormID());
+    return who;
+}
+
+} // namespace fhu::game

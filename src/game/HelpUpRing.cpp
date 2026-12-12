@@ -1,0 +1,320 @@
+// Our own code, first written in our fork of Follower Tactics (branch overhead-probe, commit 3c461da).
+#include "game/HelpUpRing.h"
+
+#include "game/Log.h"
+
+#include <SKSEMenuFramework.h>
+
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <cmath>
+#include <mutex>
+#include <numbers>
+
+namespace fhu::game
+{
+namespace
+{
+
+namespace Im = ImGuiMCP;
+namespace Draw = ImGuiMCP::ImDrawListManager;
+
+// One ring: whose attempt, over whom, and how full. `at` is a point in the
+// world over where the fallen is, and `x`, `y` where that point is on the
+// screen, both set on the game thread: the camera and the point are read in
+// the player's own update, each frame, as one consistent pair, and the
+// callback, which may run on another thread, only draws at `x`, `y`. Until
+// 2026-12-07 the callback projected the point itself from a camera read
+// outside the game's frame, and the ring blinked whenever anything moved.
+// It is anchored to the ground under them, not to a bone: the head
+// of one bleeding out sways with the animation, and a ring that followed it
+// from tick to tick jumped and flickered (seen in play 2026-12-07).
+struct Ring
+{
+    std::uint32_t helperId{0};
+    RE::ActorHandle target;
+    RE::NiPoint3 at;
+    // Where `at` is on the screen, 0 to 1 from the top left, and whether it
+    // is on it at all; the game thread's, each frame (ProjectRings).
+    float x{0.0f};
+    float y{0.0f};
+    bool onScreen{false};
+    // What the tick told last: the fill, how fast it grows by itself until
+    // the next telling, and how long ago that was (the callback's count).
+    float progress{0.0f};
+    float rate{0.0f};
+    float since{0.0f};
+    // The callback's own: the fill as drawn, and how long shown.
+    float drawn{0.0f};
+    float age{0.0f};
+    // The fallen stood: the ring closes, stays whole for a moment and goes,
+    // counted in `leaving`. Until 2026-12-11 it was taken away the instant
+    // they stood, while still drawn at the three quarters it was told half a
+    // second before, and a raise looked like one that had not finished.
+    bool finishing{false};
+    float leaving{0.0f};
+};
+
+// A ring is told its fill twice a second and grows by itself in between, for
+// no longer than this: a tick that comes late does not let it run ahead.
+constexpr float kGrowsAlone = 0.6f;
+// The ring of one who stood: whole for this long, then gone over this long.
+constexpr float kStaysWhole = 0.45f;
+constexpr float kFadesOut = 0.3f;
+
+constexpr std::size_t kSlots = 8;
+std::mutex g_lock;
+std::array<Ring, kSlots> g_rings;
+// Whether any ring is shown at all, so that the player's update and the
+// callback, which run every frame of the whole game, do nothing but read
+// this while nobody is being helped. Written with the lock held.
+std::atomic<bool> g_any{false};
+
+// Called with the lock held, after a ring was shown or taken away.
+void NoteAny()
+{
+    bool any = false;
+    for (const Ring &ring : g_rings)
+        any = any || ring.helperId != 0;
+    g_any.store(any);
+}
+
+// How high over the ground under the fallen the ring hangs, in game units:
+// clear of the head of one kneeling in bleedout (about 75 to 85).
+constexpr float kAbove = 115.0f;
+// The fallen moved this far over the ground from where the ring hangs --
+// pushed, or a ragdoll -- and it is hung over them again.
+constexpr float kMoved = 48.0f;
+
+RE::NiPoint3 PointOver(RE::Actor *actor)
+{
+    RE::NiPoint3 point = actor->GetPosition();
+    point.z += kAbove;
+    return point;
+}
+
+// Whether the fallen has left the place the ring hangs over.
+bool Strayed(const RE::NiPoint3 &ring, RE::Actor *actor)
+{
+    const RE::NiPoint3 now = actor->GetPosition();
+    const float dx = now.x - ring.x, dy = now.y - ring.y, dz = now.z + kAbove - ring.z;
+    return dx * dx + dy * dy + dz * dz > kMoved * kMoved;
+}
+
+RE::NiCamera *CameraUnder(RE::NiAVObject *object)
+{
+    if (!object)
+        return nullptr;
+    if (auto *camera = netimmerse_cast<RE::NiCamera *>(object))
+        return camera;
+    if (auto *node = object->AsNode())
+        for (const auto &child : node->GetChildren())
+            if (auto *camera = CameraUnder(child.get()))
+                return camera;
+    return nullptr;
+}
+
+// Whether rings are drawn at all: the framework is there.
+std::atomic<bool> g_drawing{false};
+
+// Each ring's point put on the screen. On the game thread, from the
+// player's update, so the camera's matrix and the point are of one frame.
+void ProjectRings()
+{
+    if (!g_drawing.load() || !g_any.load())
+        return;
+    std::lock_guard lock(g_lock);
+    auto *player = RE::PlayerCamera::GetSingleton();
+    auto *camera = CameraUnder(player ? player->cameraRoot.get() : nullptr);
+    for (Ring &ring : g_rings)
+    {
+        if (ring.helperId == 0)
+            continue;
+        ring.onScreen = false;
+        if (!camera)
+            continue;
+        // Pushed away from the place, or a ragdoll: hung over them again.
+        if (const auto target = ring.target.get(); target && Strayed(ring.at, target.get()))
+            ring.at = PointOver(target.get());
+        float x = 0.0f, y = 0.0f, z = 0.0f;
+        if (RE::NiCamera::WorldPtToScreenPt3(camera->GetRuntimeData().worldToCam, camera->GetRuntimeData2().port,
+                                             ring.at, x, y, z, 1e-5f) &&
+            std::isfinite(x) && std::isfinite(y) && z > 0.0f && x > 0.02f && x < 0.98f && y > 0.03f && y < 0.97f)
+        {
+            ring.x = x;
+            ring.y = 1.0f - y;
+            ring.onScreen = true;
+        }
+    }
+}
+
+void __stdcall Render()
+{
+    if (!g_any.load())
+        return;
+    auto *ui = RE::UI::GetSingleton();
+    if (!ui || ui->GameIsPaused() || SKSEMenuFramework::IsAnyBlockingWindowOpened())
+        return;
+    const Im::ImGuiIO *io = Im::GetIO();
+    const Im::ImVec2 display = io->DisplaySize;
+    const float dt = std::isfinite(io->DeltaTime) ? std::clamp(io->DeltaTime, 0.0f, 0.1f) : 0.0f;
+    const float scale = std::clamp(display.y / 1080.0f, 0.65f, 2.5f);
+    Im::ImDrawList *draw = Im::GetForegroundDrawList();
+
+    std::lock_guard lock(g_lock);
+    bool gone = false;
+    for (Ring &ring : g_rings)
+    {
+        if (ring.helperId == 0)
+            continue;
+        ring.age += dt;
+        float out = 1.0f;
+        if (ring.finishing)
+        {
+            // Closed quickly, whole for a moment, then gone.
+            ring.drawn += (1.0f - ring.drawn) * (std::min)(1.0f, dt * 20.0f);
+            ring.leaving += dt;
+            if (ring.leaving >= kStaysWhole + kFadesOut)
+            {
+                ring = Ring{};
+                gone = true;
+                continue;
+            }
+            out = 1.0f - std::clamp((ring.leaving - kStaysWhole) / kFadesOut, 0.0f, 1.0f);
+        }
+        else
+        {
+            // Growing by itself between two tellings; and never drawn going
+            // back: a knock between them stops it where it is until what is
+            // told catches up.
+            ring.since += dt;
+            const float told =
+                std::clamp(ring.progress + ring.rate * (std::min)(ring.since, kGrowsAlone), 0.0f, 1.0f);
+            if (told > ring.drawn)
+                ring.drawn += (told - ring.drawn) * (std::min)(1.0f, dt * 12.0f);
+        }
+        if (!ring.onScreen)
+            continue;
+        // In over a fifth of a second, from a little smaller.
+        const float in = std::clamp(ring.age / 0.2f, 0.0f, 1.0f);
+        const float radius = 20.0f * scale * (0.7f + 0.3f * in);
+        const float thick = 4.5f * scale;
+        const Im::ImVec2 centre{ring.x * display.x, ring.y * display.y};
+        const auto alpha = [in, out](float of) { return static_cast<int>(of * in * out); };
+        Draw::AddCircle(draw, centre, radius, IM_COL32(0, 0, 0, alpha(120.0f)), 48, thick + 2.5f * scale);
+        Draw::AddCircle(draw, centre, radius, IM_COL32(255, 255, 255, alpha(70.0f)), 48, thick);
+        const float fill = std::clamp(ring.drawn, 0.0f, 1.0f);
+        if (fill > 0.005f)
+        {
+            const float from = -std::numbers::pi_v<float> / 2.0f;
+            Draw::PathArcTo(draw, centre, radius, from, from + 2.0f * std::numbers::pi_v<float> * fill, 48);
+            Draw::PathStroke(draw, IM_COL32(240, 214, 150, alpha(235.0f)), 0, thick);
+        }
+    }
+    if (gone)
+        NoteAny();
+}
+
+} // namespace
+
+void InstallHelpUpRings()
+{
+    if (!SKSEMenuFramework::IsInstalled())
+    {
+        log::info("ring: SKSE Menu Framework is not installed -- no ring over the fallen; the rest works");
+        return;
+    }
+    if (REL::Module::IsVR())
+    {
+        log::info("ring: not on VR -- no ring over the fallen; the rest works");
+        return;
+    }
+    // Kept for the life of the process: the framework calls it each frame.
+    static const auto *element = SKSEMenuFramework::AddHudElement(Render);
+    g_drawing.store(true);
+    log::info("ring: drawn over the fallen through SKSE Menu Framework{}", element ? "" : " (no element returned)");
+}
+
+void ProjectHelpUpRings()
+{
+    ProjectRings();
+}
+
+void ShowHelpUpRing(RE::Actor *helper, RE::Actor *target)
+{
+    if (!helper || !target)
+        return;
+    std::lock_guard lock(g_lock);
+    const std::uint32_t id = helper->GetFormID();
+    Ring *slot = nullptr;
+    for (Ring &ring : g_rings)
+        if (ring.helperId == id)
+            slot = &ring;
+    if (!slot)
+        for (Ring &ring : g_rings)
+            if (ring.helperId == 0)
+            {
+                slot = &ring;
+                break;
+            }
+    if (!slot)
+        return;
+    // The same helper over the same one again (an attempt begun anew):
+    // the ring stays as it is and is only emptied, not drawn in afresh.
+    if (slot->helperId == id && slot->target == target->GetHandle() && !slot->finishing)
+    {
+        slot->progress = 0.0f;
+        slot->rate = 0.0f;
+        slot->since = 0.0f;
+        slot->drawn = 0.0f;
+        return;
+    }
+    *slot = Ring{};
+    slot->helperId = id;
+    slot->target = target->GetHandle();
+    slot->at = PointOver(target);
+    NoteAny();
+}
+
+void UpdateHelpUpRing(std::uint32_t helperId, float progress, float perSecond)
+{
+    std::lock_guard lock(g_lock);
+    for (Ring &ring : g_rings)
+        if (ring.helperId == helperId && helperId != 0 && !ring.finishing)
+        {
+            ring.progress = std::clamp(progress, 0.0f, 1.0f);
+            ring.rate = (std::max)(0.0f, perSecond);
+            ring.since = 0.0f;
+        }
+}
+
+void FinishHelpUpRing(std::uint32_t helperId)
+{
+    std::lock_guard lock(g_lock);
+    for (Ring &ring : g_rings)
+        if (ring.helperId == helperId && helperId != 0 && !ring.finishing)
+        {
+            ring.finishing = true;
+            ring.leaving = 0.0f;
+        }
+}
+
+void HideHelpUpRing(std::uint32_t helperId)
+{
+    std::lock_guard lock(g_lock);
+    for (Ring &ring : g_rings)
+        if (ring.helperId == helperId)
+            ring = Ring{};
+    NoteAny();
+}
+
+void HideAllHelpUpRings()
+{
+    std::lock_guard lock(g_lock);
+    for (Ring &ring : g_rings)
+        ring = Ring{};
+    NoteAny();
+}
+
+} // namespace fhu::game

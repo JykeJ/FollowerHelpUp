@@ -1,0 +1,64 @@
+<#
+.SYNOPSIS
+    Packs the built plugin into the archive that is uploaded and installed.
+
+.DESCRIPTION
+    Makes dist\FollowerHelpUp-<version>.zip, laid out the way a mod manager
+    installs it:
+
+        SKSE\Plugins\FollowerHelpUp.dll
+        SKSE\Plugins\FollowerHelpUp.ini
+        SKSE\Plugins\FollowerHelpUp.LICENSE.txt
+
+    The version is the one in CMakeLists.txt. The licence goes along with
+    the DLL, as the GPL asks.
+
+    Build first: tools\build.ps1 -Preset plugin -Test
+
+.EXAMPLE
+    .\tools\package.ps1
+#>
+param()
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+$root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$built = Join-Path $root 'build\plugin\FollowerHelpUp.dll'
+if (-not (Test-Path $built)) {
+    throw "There is no $built yet. Build first: tools\build.ps1 -Preset plugin -Test"
+}
+
+$project = Get-Content (Join-Path $root 'CMakeLists.txt') -Raw
+if ($project -notmatch '(?s)project\(\s*FollowerHelpUp\s+VERSION\s+(\d+\.\d+\.\d+)') {
+    throw 'CMakeLists.txt does not say which version this is.'
+}
+$version = $Matches[1]
+
+# Laid out in a scratch folder under build\ (never committed), then zipped.
+$scratch = Join-Path $root 'build\package'
+if (Test-Path $scratch) {
+    Remove-Item -Recurse -Force $scratch
+}
+$inside = Join-Path $scratch 'SKSE\Plugins'
+$null = New-Item -ItemType Directory -Force $inside
+$contents = [ordered]@{
+    $built                                         = 'FollowerHelpUp.dll'
+    (Join-Path $root 'assets\FollowerHelpUp.ini')  = 'FollowerHelpUp.ini'
+    (Join-Path $root 'LICENSE')                    = 'FollowerHelpUp.LICENSE.txt'
+}
+foreach ($from in $contents.Keys) {
+    Copy-Item $from (Join-Path $inside $contents[$from])
+}
+
+$null = New-Item -ItemType Directory -Force (Join-Path $root 'dist')
+$archive = Join-Path $root "dist\FollowerHelpUp-$version.zip"
+if (Test-Path $archive) {
+    Remove-Item -Force $archive
+}
+Compress-Archive -Path (Join-Path $scratch 'SKSE') -DestinationPath $archive
+
+Write-Host "Packed $archive"
+foreach ($file in Get-ChildItem $inside) {
+    Write-Host ('  {0,10}  SKSE\Plugins\{1}' -f $file.Length, $file.Name)
+}

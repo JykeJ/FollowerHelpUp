@@ -1,0 +1,20 @@
+{
+    "name": "follower-help-up",
+    "version-string": "0.1.0",
+    "builtin-baseline": "ee12231b20c95013c6638d845d04c91559a1d1ff",
+    "dependencies": [
+        "nlohmann-json",
+        "catch2"
+    ],
+    "features": {
+        "skse-plugin": {
+            "description": "The libraries CommonLibSSE-NG is compiled against; the baseline above is the one its own manifest pins",
+            "dependencies": [
+                "spdlog",
+                "fmt",
+                "rapidcsv",
+                "directxtk"
+            ]
+        }
+    }
+}

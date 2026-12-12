@@ -1,0 +1,17 @@
+# Build trees and what the tools leave behind
+/build/
+/vcpkg_installed/
+/.vs/
+*.user
+
+# Release archives (tools/package.ps1) and anything else put beside them
+/dist/
+
+# The plan executor's scratch workspace
+/.superpowers/
+/docs/superpowers/
+
+# The SKSE Menu Framework SDK header is a build dependency but not ours to
+# redistribute (no licence notice in the file).
+# extern/SKSEMenuFramework/README.md says how to get it.
+extern/SKSEMenuFramework/SKSEMenuFramework.h

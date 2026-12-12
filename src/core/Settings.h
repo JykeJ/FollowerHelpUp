@@ -1,0 +1,60 @@
+#pragma once
+// Every number of the mod a player may set outside the game: one struct, its
+// defaults here, and the text of FollowerHelpUp.ini turned into it. The game
+// side reads the file and logs the notes (game/Settings.cpp); what the text
+// means is decided here, where a wrong number can be tested. No Skyrim.
+//
+//   [HelpUp]
+//   DefaultRunDistance = 1536
+//   [Balance]
+//   HoldSeconds = 3
+//
+// A value that cannot be read, or that makes no sense, leaves the default
+// standing and adds a note. The parser never fails: a broken file is the
+// defaults and a list of what was wrong with it.
+
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace fhu
+{
+
+// How far a follower may be asked to run to someone down, in game units
+// (1536 is about 22 m). Zero: this follower never helps.
+inline constexpr float kRunDistanceMin = 0.0f;
+inline constexpr float kRunDistanceMax = 3072.0f;
+inline constexpr float kRunDistanceDefault = 1536.0f;
+
+struct Settings
+{
+    // [General]
+    bool enabled{true};
+    std::string logLevel{"info"}; // debug, info, warn, error
+
+    // [HelpUp]
+    // The run distance of every follower the player has not given one of
+    // their own in the menu (core/Distances.h).
+    float defaultRunDistance{kRunDistanceDefault};
+
+    // [Balance] -- the numbers of a raise, as a player writes them: seconds
+    // and whole percents. A number outside its range is brought to the
+    // nearest end of it, with a note. core/HelpUp.h (StyleOf) turns them
+    // into what the rule runs on.
+    double holdSeconds{3.0};          // 0.5 to 10: time by the fallen, in all
+    float raiseHealthPercent{30.0f};  // 5 to 90: health the one raised stands with
+    float staminaCostPercent{30.0f};  // 0 to 100: of the helper's maximum stamina
+    float coverPercent{50.0f};        // 0 to 100: of the damage taken while holding, given back
+    float retreatHealthPercent{25.0f}; // 0 to 90: under it the helper lets go
+    double restSeconds{5.0};          // 0 to 30: after an attempt given up
+    bool oncePerFight{true};          // each follower is helped up once a fight
+
+    friend bool operator==(const Settings &, const Settings &) = default;
+};
+
+// The settings a file's text describes. `notes` gains one line for each thing
+// that was not understood or not accepted; an empty text is the defaults and
+// no notes.
+[[nodiscard]] Settings ParseSettings(std::string_view iniText, std::vector<std::string> &notes);
+
+} // namespace fhu

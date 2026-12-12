@@ -1,0 +1,163 @@
+# Follower Help Up
+
+An SKSE plugin for Skyrim Special Edition. When one of your followers goes down in a
+fight (bleedout), another follower runs over through the fight and helps them up.
+
+No scripts, no plugin file (.esp), no packages, no forms of its own. The follower who
+helps is never taken out of combat: the engine's own combat AI is nudged towards the
+fallen and goes on blocking and swinging at whatever is in the way.
+
+The player is not part of it in this version: followers help followers.
+
+**Status:** 0.1.0, built and played on Skyrim SE 1.6.1170. Licence: GPL-3.0.
+
+The mod does nothing while everyone is on their feet. It wakes when the game itself says
+one of your followers went into bleedout, works for as long as someone is down or being
+helped, and goes back to sleep.
+
+## What happens
+
+1. A follower is in bleedout, alive, in the loaded area.
+2. The nearest follower who can help is chosen: on their feet, in the fight, not already
+   helping, with stamina for it (30% of their maximum), and standing no further away than
+   their own **run distance**.
+3. They run over. The time allowed grows with the distance (4 s plus 1 s per 150 units,
+   between 8 and 20 s); a run that gets no closer for 3 s is given up.
+4. Within 200 units of the fallen they have to spend **3 seconds** on their feet, in all.
+   A stagger, a knockdown or a step too far stops the count; it goes on from where it was
+   when they are back. While they hold there they are covered: **half of the health they
+   lose is given back** to them.
+5. The fallen stands with **30% of their health**. The helper pays **30% of their maximum
+   stamina**. A line on the screen says who helped whom.
+
+With SKSE Menu Framework installed, a ring hangs over the place the fallen lies: empty
+while the helper runs over, filling during the 3 seconds they hold.
+
+The numbers that keep it from being a free revive:
+
+- each follower can be helped up **once per fight** (the fight is over when they have been
+  out of combat for 5 s);
+- a helper whose own health falls under 25% lets go and fights on, and does not go to
+  help at all while that hurt;
+- an attempt that gets nowhere is given up after 20 s by the fallen;
+- a helper whose attempt failed fights on for 5 s before trying again;
+- one helper per fallen, one fallen per helper.
+
+## Run distance
+
+How far a follower runs to help, in game units, 0 to 3072 (1536, the default, is about
+22 m). 0 means that follower never helps.
+
+- `SKSE\Plugins\FollowerHelpUp.ini`, `DefaultRunDistance`: one number for everyone.
+- With [SKSE Menu Framework](https://www.nexusmods.com/skyrimspecialedition/mods/120352)
+  installed: the page **Follower Help Up / Run distance** has a slider for each follower
+  near you (within about 58 m; one told to wait elsewhere is listed when they are back). A
+  follower whose slider was moved keeps their own distance in the co-save; everyone else
+  follows the ini.
+
+## Balance
+
+The numbers of a raise are in `SKSE\Plugins\FollowerHelpUp.ini`, section `[Balance]`. The
+file is read again each time a save is loaded, so the game need not be restarted.
+
+| Key | Default | Range | What it is |
+|---|---|---|---|
+| `HoldSeconds` | 3 | 0.5 to 10 | time the helper has to stay by the fallen, in all |
+| `RaiseHealthPercent` | 30 | 5 to 90 | health the one raised stands with |
+| `StaminaCostPercent` | 30 | 0 to 100 | what a raise costs the helper |
+| `CoverPercent` | 50 | 0 to 100 | share of the damage taken while holding that is given back |
+| `RetreatHealthPercent` | 25 | 0 to 90 | the helper lets go under this much health |
+| `RestSeconds` | 5 | 0 to 30 | pause after an attempt given up |
+| `OncePerFight` | true | true, false | each follower is helped up once a fight |
+
+A number outside its range is brought to the nearest end of it, and the log says so. The
+log's `balance:` line shows the numbers in use.
+
+## Requirements
+
+- Skyrim Special Edition **1.6.1170** (what it was built and read against), SKSE64.
+- [Address Library for SKSE Plugins](https://www.nexusmods.com/skyrimspecialedition/mods/32444).
+- Optional: SKSE Menu Framework, for the sliders and the ring. Without it followers still
+  help each other, with the ini's distance and no ring.
+
+On Skyrim 1.5.97 and VR the plugin loads, but the part that draws a follower through a
+fight was read on 1.6.1170 only: there a follower helps only someone they already stand
+next to (within 200 units).
+
+Works with any follower framework: a follower is anyone the game itself marks as the
+player's teammate who is a person by race (keyword `ActorTypeNPC`), alive, and not summoned,
+raised or charmed.
+
+## Is it working?
+
+`Documents\My Games\Skyrim Special Edition\SKSE\FollowerHelpUp.log` (under MO2: the
+profile's SKSE folder). The lines to look for:
+
+```
+followers with the player: Lydia (000A2C94) [Skyrim.esm-A2C8E] runs 1536, ...
+combat areas: ready (built and added by the engine's own calls); a follower runs to whom they help
+help: Lydia (000A2C94) runs 870 to Jenassa (000B9980) (7.8 s allowed)
+help: Lydia (000A2C94) -> Jenassa (000E1BA9): raised (health 0 of 210, +63; stands at 32; -62 stamina) in 6.50 s, 3.0 s of it by them; knocked 1, out of reach 0; 24 health given back to the helper
+```
+
+`LogLevel = debug` in the ini adds a line for every area made and let go, and for the mod
+waking and going back to sleep.
+
+## Adding and removing mid-playthrough
+
+Safe both ways.
+
+- No plugin file, no scripts, no forms, no factions, packages or spells; no record of the
+  game is changed.
+- The only thing the mod keeps is the run distances set in the menu, and those are in the
+  SKSE co-save (the `.skse` file beside the save), in the mod's own block. The save itself
+  (`.ess`) holds nothing of ours. Remove the mod and SKSE drops the block by itself.
+- What a help up changes in the game is what a potion would: the fallen's health goes up,
+  the helper's stamina goes down.
+- While a follower runs over, their combat AI is given an area to move to -- an object of
+  the engine's own kind, which lives only as long as that fight. Before every save the
+  mod switches its areas off and takes its mark off them, so a save made in the middle of
+  a fight holds at most a switched-off engine object that the game discards when the
+  fight ends.
+- After a load nothing is begun, and no time is counted, until the game is really running
+  again: the mod waits for the player to be updated, not just for the loading screen to
+  go.
+
+To uninstall, remove the files.
+
+## Building
+
+Visual Studio 2022 with "Desktop development with C++" (C++23; its CMake and Ninja are
+used) and vcpkg, with `VCPKG_ROOT` set. CommonLibSSE-NG is a submodule; the SKSE Menu
+Framework header is downloaded separately (`extern/SKSEMenuFramework/README.md`).
+
+```powershell
+git submodule update --init
+```
+
+```powershell
+.\tools\build.ps1 -Preset plugin -Test
+```
+
+```powershell
+.\tools\package.ps1
+```
+
+`-Preset tests` builds only the logic (`src/core`, no Skyrim types) and runs its unit
+tests. The source is in two parts: `src/core` decides, and is tested without the game;
+`src/game` reads and changes the game.
+
+## Credits and licence
+
+GPL-3.0 (`LICENSE`).
+
+- The help-up mechanic began as our own work in a fork of
+  [Follower Tactics](https://github.com/Whocares66-Dev/SkyrimFollowerTactics), where the
+  idea was tried first. This mod is written separately and contains none of Follower
+  Tactics' code.
+- Walking a follower through a fight with an engine combat area was first worked out by
+  [Fight With Me](https://github.com/fatalCMD/fight-with-me); this is an independent
+  implementation of the same engine mechanism, with none of its code.
+- Built on [CommonLibSSE-NG](https://github.com/alandtse/CommonLibSSE-NG), with
+  [nlohmann/json](https://github.com/nlohmann/json); for [SKSE](https://skse.silverlock.org/)
+  and SKSE Menu Framework.

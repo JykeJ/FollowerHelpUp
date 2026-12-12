@@ -1,0 +1,62 @@
+#include "game/PlayerPulse.h"
+
+#include "core/PlayClock.h"
+#include "game/Addresses.h"
+#include "game/HelpUpRing.h"
+#include "game/Log.h"
+
+#include <atomic>
+#include <chrono>
+
+namespace fhu::game
+{
+namespace
+{
+
+std::atomic<bool> g_known{false};
+std::atomic<double> g_lastAt{kNoPulse};
+
+// The player's own update, once a frame on the game thread while the game
+// runs (Actor::Update, slot 0xAD of PlayerCharacter's first vtable on SE
+// and AE; addr::kPlayerUpdateSlot). Theirs first, then ours.
+struct PlayerUpdate
+{
+    static void Thunk(RE::PlayerCharacter *player, float delta)
+    {
+        original(player, delta);
+        const std::chrono::duration<double> now = std::chrono::steady_clock::now().time_since_epoch();
+        g_lastAt.store(now.count(), std::memory_order_relaxed);
+        ProjectHelpUpRings();
+    }
+    static inline REL::Relocation<decltype(Thunk)> original;
+};
+
+} // namespace
+
+void InstallPlayerPulse()
+{
+    static std::atomic_flag installed;
+    if (installed.test_and_set())
+        return;
+    if (REL::Module::IsVR())
+    {
+        log::info("pulse: not taken on VR -- the game's own word on whether it runs is used");
+        return;
+    }
+    REL::Relocation<std::uintptr_t> table{RE::VTABLE_PlayerCharacter[0]};
+    PlayerUpdate::original = table.write_vfunc(addr::kPlayerUpdateSlot, PlayerUpdate::Thunk);
+    g_known.store(true);
+    log::info("pulse: nothing is begun or counted while the player is not being updated (a load, a fade)");
+}
+
+bool PlayerPulseKnown() noexcept
+{
+    return g_known.load(std::memory_order_relaxed);
+}
+
+double LastPlayerPulse() noexcept
+{
+    return g_lastAt.load(std::memory_order_relaxed);
+}
+
+} // namespace fhu::game

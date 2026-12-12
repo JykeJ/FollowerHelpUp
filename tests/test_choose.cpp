@@ -1,0 +1,291 @@
+// Who runs to whom: the fallen of the party matched with the followers able
+// to help (core/Choose.h). No Skyrim.
+
+#include "core/Choose.h"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <limits>
+#include <string>
+#include <vector>
+
+using namespace fhu;
+
+namespace
+{
+
+constexpr ActorId kLydia = 0xA2C94, kJenassa = 0xE1BA9, kFaendal = 0x1348C, kUthgerd = 0x918E2;
+constexpr float kHold = 200.0f;
+
+// A follower in the fight, on their feet, with the stamina for it, who runs
+// as far as the default and stands `distances` from each of the fallen.
+HelperSeen Helper(ActorId id, std::vector<float> distances, float runDistance = 1536.0f)
+{
+    HelperSeen h;
+    h.id = id;
+    h.stamina = 100.0f;
+    h.staminaCost = 30.0f;
+    h.runDistance = runDistance;
+    h.distanceTo = std::move(distances);
+    return h;
+}
+
+FallenSeen Down(ActorId id)
+{
+    FallenSeen f;
+    f.id = id;
+    return f;
+}
+
+} // namespace
+
+TEST_CASE("the nearest follower able to help goes", "[choose]")
+{
+    const std::vector<FallenSeen> fallen{Down(kJenassa)};
+    const std::vector<HelperSeen> helpers{Helper(kLydia, {900.0f}), Helper(kFaendal, {400.0f})};
+
+    const auto pairs = ChooseHelpers(fallen, helpers, kHold);
+    REQUIRE(pairs.size() == 1);
+    REQUIRE(pairs[0].helper == kFaendal);
+    REQUIRE(pairs[0].fallen == kJenassa);
+    REQUIRE(pairs[0].distance == 400.0f);
+}
+
+TEST_CASE("a follower runs no further than their own distance", "[choose]")
+{
+    const std::vector<FallenSeen> fallen{Down(kJenassa)};
+
+    REQUIRE(ChooseHelpers(fallen, std::vector{Helper(kLydia, {700.0f}, 600.0f)}, kHold).empty());
+    REQUIRE(ChooseHelpers(fallen, std::vector{Helper(kLydia, {700.0f}, 800.0f)}, kHold).size() == 1);
+    // On the line itself: still theirs.
+    REQUIRE(ChooseHelpers(fallen, std::vector{Helper(kLydia, {600.0f}, 600.0f)}, kHold).size() == 1);
+}
+
+TEST_CASE("a run distance of zero means this follower never helps, however near", "[choose]")
+{
+    const std::vector<FallenSeen> fallen{Down(kJenassa)};
+    REQUIRE(ChooseHelpers(fallen, std::vector{Helper(kLydia, {50.0f}, 0.0f)}, kHold).empty());
+    REQUIRE(ChooseHelpers(fallen, std::vector{Helper(kLydia, {0.0f}, 0.0f)}, kHold).empty());
+}
+
+TEST_CASE("where a follower cannot be drawn through the fight, only one already by the fallen helps", "[choose]")
+{
+    const std::vector<FallenSeen> fallen{Down(kJenassa)};
+    HelperSeen near = Helper(kLydia, {150.0f});
+    near.canRun = false;
+    HelperSeen far = Helper(kLydia, {300.0f});
+    far.canRun = false;
+
+    REQUIRE(ChooseHelpers(fallen, std::vector{near}, kHold).size() == 1);
+    REQUIRE(ChooseHelpers(fallen, std::vector{far}, kHold).empty());
+}
+
+TEST_CASE("a follower who cannot help does not: too tired, busy, resting, down, out of the fight", "[choose]")
+{
+    const std::vector<FallenSeen> fallen{Down(kJenassa)};
+
+    HelperSeen tired = Helper(kLydia, {300.0f});
+    tired.stamina = 29.0f;
+    REQUIRE(ChooseHelpers(fallen, std::vector{tired}, kHold).empty());
+    tired.stamina = 30.0f; // just enough
+    REQUIRE(ChooseHelpers(fallen, std::vector{tired}, kHold).size() == 1);
+
+    HelperSeen busy = Helper(kLydia, {300.0f});
+    busy.busy = true;
+    REQUIRE(ChooseHelpers(fallen, std::vector{busy}, kHold).empty());
+
+    HelperSeen resting = Helper(kLydia, {300.0f});
+    resting.resting = true;
+    REQUIRE(ChooseHelpers(fallen, std::vector{resting}, kHold).empty());
+
+    HelperSeen down = Helper(kLydia, {300.0f});
+    down.able = false;
+    REQUIRE(ChooseHelpers(fallen, std::vector{down}, kHold).empty());
+
+    HelperSeen idle = Helper(kLydia, {300.0f});
+    idle.inCombat = false;
+    REQUIRE(ChooseHelpers(fallen, std::vector{idle}, kHold).empty());
+}
+
+TEST_CASE("someone raised once this fight, or with a helper already at them, gets nobody", "[choose]")
+{
+    const std::vector<HelperSeen> helpers{Helper(kLydia, {300.0f})};
+
+    FallenSeen raised = Down(kJenassa);
+    raised.raisedThisFight = true;
+    REQUIRE(ChooseHelpers(std::vector{raised}, helpers, kHold).empty());
+
+    FallenSeen helped = Down(kJenassa);
+    helped.beingHelped = true;
+    REQUIRE(ChooseHelpers(std::vector{helped}, helpers, kHold).empty());
+}
+
+TEST_CASE("one helper and two fallen: the nearer is helped, and nobody is promised twice", "[choose]")
+{
+    const std::vector<FallenSeen> fallen{Down(kJenassa), Down(kFaendal)};
+    const std::vector<HelperSeen> helpers{Helper(kLydia, {800.0f, 300.0f})};
+
+    const auto pairs = ChooseHelpers(fallen, helpers, kHold);
+    REQUIRE(pairs.size() == 1);
+    REQUIRE(pairs[0].helper == kLydia);
+    REQUIRE(pairs[0].fallen == kFaendal);
+}
+
+TEST_CASE("two helpers and one fallen: one goes, the other fights on", "[choose]")
+{
+    const std::vector<FallenSeen> fallen{Down(kJenassa)};
+    const std::vector<HelperSeen> helpers{Helper(kLydia, {500.0f}), Helper(kFaendal, {300.0f})};
+
+    const auto pairs = ChooseHelpers(fallen, helpers, kHold);
+    REQUIRE(pairs.size() == 1);
+    REQUIRE(pairs[0].helper == kFaendal);
+}
+
+TEST_CASE("two helpers and two fallen are paired from the nearest pair on", "[choose]")
+{
+    const std::vector<FallenSeen> fallen{Down(kJenassa), Down(kUthgerd)};
+    // Lydia is nearest to Jenassa; Faendal is nearer to Jenassa too, but she
+    // is taken, so he goes to Uthgerd.
+    const std::vector<HelperSeen> helpers{Helper(kLydia, {100.0f, 900.0f}), Helper(kFaendal, {200.0f, 300.0f})};
+
+    const auto pairs = ChooseHelpers(fallen, helpers, kHold);
+    REQUIRE(pairs.size() == 2);
+    REQUIRE(pairs[0].helper == kLydia);
+    REQUIRE(pairs[0].fallen == kJenassa);
+    REQUIRE(pairs[1].helper == kFaendal);
+    REQUIRE(pairs[1].fallen == kUthgerd);
+}
+
+TEST_CASE("an equal distance is settled the same way every time", "[choose]")
+{
+    const std::vector<FallenSeen> fallen{Down(kJenassa)};
+    const std::vector<HelperSeen> oneWay{Helper(kLydia, {300.0f}), Helper(kFaendal, {300.0f})};
+    const std::vector<HelperSeen> other{Helper(kFaendal, {300.0f}), Helper(kLydia, {300.0f})};
+
+    const auto a = ChooseHelpers(fallen, oneWay, kHold);
+    const auto b = ChooseHelpers(fallen, other, kHold);
+    REQUIRE(a.size() == 1);
+    REQUIRE(b.size() == 1);
+    REQUIRE(a[0].helper == b[0].helper);
+}
+
+TEST_CASE("nobody helps themself up, and a list of distances cut short is no pairing and no crash", "[choose]")
+{
+    // The same id on both sides cannot happen in play (the fallen are not
+    // able); should it, it is no pair.
+    REQUIRE(ChooseHelpers(std::vector{Down(kLydia)}, std::vector{Helper(kLydia, {0.0f})}, kHold).empty());
+
+    const std::vector<FallenSeen> fallen{Down(kJenassa), Down(kUthgerd)};
+    const auto pairs = ChooseHelpers(fallen, std::vector{Helper(kLydia, {900.0f})}, kHold);
+    REQUIRE(pairs.size() == 1);
+    REQUIRE(pairs[0].fallen == kJenassa);
+
+    REQUIRE(ChooseHelpers(fallen, std::vector{Helper(kLydia, {})}, kHold).empty());
+    REQUIRE(ChooseHelpers({}, std::vector{Helper(kLydia, {})}, kHold).empty());
+    REQUIRE(ChooseHelpers(fallen, {}, kHold).empty());
+}
+
+TEST_CASE("a distance that is not a number pairs nobody, and does not upset the others", "[choose]")
+{
+    // An actor thrown out of the world by the physics has no position.
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    const float inf = std::numeric_limits<float>::infinity();
+    const std::vector<FallenSeen> fallen{Down(kJenassa)};
+
+    REQUIRE(ChooseHelpers(fallen, std::vector{Helper(kLydia, {nan})}, kHold).empty());
+    REQUIRE(ChooseHelpers(fallen, std::vector{Helper(kLydia, {inf})}, kHold).empty());
+    REQUIRE(ChooseHelpers(fallen, std::vector{Helper(kLydia, {-nan})}, kHold).empty());
+
+    const auto pairs =
+        ChooseHelpers(fallen, std::vector{Helper(kLydia, {nan}), Helper(kFaendal, {700.0f}), Helper(kUthgerd, {nan})},
+                      kHold);
+    REQUIRE(pairs.size() == 1);
+    REQUIRE(pairs[0].helper == kFaendal);
+
+    HelperSeen lost = Helper(kLydia, {300.0f});
+    lost.runDistance = nan;
+    REQUIRE(ChooseHelpers(fallen, std::vector{lost}, kHold).empty());
+}
+
+TEST_CASE("why a follower does not help is one reason, the first that holds", "[choose]")
+{
+    const ActorId fallen = kJenassa;
+
+    REQUIRE(WhyNoHelp(Helper(kLydia, {300.0f}), 0, fallen, kHold) == NoHelp::None);
+
+    HelperSeen down = Helper(kLydia, {300.0f});
+    down.able = false;
+    REQUIRE(WhyNoHelp(down, 0, fallen, kHold) == NoHelp::Down);
+
+    HelperSeen idle = Helper(kLydia, {300.0f});
+    idle.inCombat = false;
+    REQUIRE(WhyNoHelp(idle, 0, fallen, kHold) == NoHelp::NotInFight);
+
+    HelperSeen busy = Helper(kLydia, {300.0f});
+    busy.busy = true;
+    REQUIRE(WhyNoHelp(busy, 0, fallen, kHold) == NoHelp::Busy);
+
+    HelperSeen resting = Helper(kLydia, {300.0f});
+    resting.resting = true;
+    REQUIRE(WhyNoHelp(resting, 0, fallen, kHold) == NoHelp::Resting);
+
+    REQUIRE(WhyNoHelp(Helper(kLydia, {300.0f}, 0.0f), 0, fallen, kHold) == NoHelp::SwitchedOff);
+
+    HelperSeen tired = Helper(kLydia, {300.0f});
+    tired.stamina = 29.0f;
+    REQUIRE(WhyNoHelp(tired, 0, fallen, kHold) == NoHelp::Tired);
+
+    REQUIRE(WhyNoHelp(Helper(kLydia, {1600.0f}), 0, fallen, kHold) == NoHelp::TooFar);
+
+    HelperSeen undrawn = Helper(kLydia, {300.0f});
+    undrawn.canRun = false;
+    REQUIRE(WhyNoHelp(undrawn, 0, fallen, kHold) == NoHelp::CannotBeDrawn);
+
+    // No distance known to this one of the fallen, or one that is no number.
+    REQUIRE(WhyNoHelp(Helper(kLydia, {300.0f}), 1, fallen, kHold) == NoHelp::NoDistance);
+    REQUIRE(WhyNoHelp(Helper(kLydia, {std::numeric_limits<float>::quiet_NaN()}), 0, fallen, kHold) ==
+            NoHelp::NoDistance);
+
+    REQUIRE(WhyNoHelp(Helper(kJenassa, {0.0f}), 0, fallen, kHold) == NoHelp::Self);
+
+    // Out of the fight AND too tired: the first is said.
+    HelperSeen both = Helper(kLydia, {300.0f});
+    both.inCombat = false;
+    both.stamina = 0.0f;
+    REQUIRE(WhyNoHelp(both, 0, fallen, kHold) == NoHelp::NotInFight);
+}
+
+TEST_CASE("every reason not to help has its words, and a pair is chosen exactly when there is none", "[choose]")
+{
+    for (const auto why : {NoHelp::None, NoHelp::Self, NoHelp::Down, NoHelp::NotInFight, NoHelp::Busy, NoHelp::Resting,
+                           NoHelp::SwitchedOff, NoHelp::Tired, NoHelp::NoDistance, NoHelp::TooFar,
+                           NoHelp::CannotBeDrawn})
+        REQUIRE(std::string(ToString(why)) != "?");
+
+    const std::vector<FallenSeen> fallen{Down(kJenassa)};
+    HelperSeen tired = Helper(kLydia, {300.0f});
+    tired.stamina = 0.0f;
+    REQUIRE(WhyNoHelp(tired, 0, kJenassa, kHold) != NoHelp::None);
+    REQUIRE(ChooseHelpers(fallen, std::vector{tired}, kHold).empty());
+    tired.stamina = 100.0f;
+    REQUIRE(WhyNoHelp(tired, 0, kJenassa, kHold) == NoHelp::None);
+    REQUIRE(ChooseHelpers(fallen, std::vector{tired}, kHold).size() == 1);
+}
+
+TEST_CASE("a follower too hurt themself does not go to help", "[choose]")
+{
+    const std::vector<FallenSeen> fallen{Down(kJenassa)};
+    HelperSeen hurt = Helper(kLydia, {300.0f});
+    hurt.minHealthShare = 0.25f;
+    hurt.healthShare = 0.2f;
+    REQUIRE(WhyNoHelp(hurt, 0, kJenassa, kHold) == NoHelp::Hurt);
+    REQUIRE(ChooseHelpers(fallen, std::vector{hurt}, kHold).empty());
+    REQUIRE(std::string(ToString(NoHelp::Hurt)) != "?");
+
+    hurt.healthShare = 0.25f;
+    REQUIRE(WhyNoHelp(hurt, 0, kJenassa, kHold) == NoHelp::None);
+    REQUIRE(ChooseHelpers(fallen, std::vector{hurt}, kHold).size() == 1);
+
+    // By default nobody is held back by their health.
+    REQUIRE(WhyNoHelp(Helper(kLydia, {300.0f}), 0, kJenassa, kHold) == NoHelp::None);
+}

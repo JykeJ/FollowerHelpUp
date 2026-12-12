@@ -1,0 +1,384 @@
+// Our own code, first written in our fork of Follower Tactics (branch helpup-prompt).
+// Help up: a follower raising one of the party from bleedout, within a step
+// or two (core/HelpUp.h, core/Rule.h HelpUp). No Skyrim.
+
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include "core/HelpUp.h"
+
+#include <limits>
+#include <string>
+
+using namespace fhu;
+
+namespace
+{
+
+// The timings these tests were written against (1.5 s by them, 4 s in all),
+// pinned so a change of the defaults does not move every number below.
+constexpr HelpUpStyle kStyle = [] {
+    HelpUpStyle s;
+    s.holdSeconds = 1.5;
+    s.maxSeconds = 4.0;
+    return s;
+}();
+
+HelpUpSeen ByThem(float distance = 120.0f)
+{
+    HelpUpSeen seen;
+    seen.distance = distance;
+    return seen;
+}
+
+} // namespace
+
+
+TEST_CASE("a raise needs a clear moment by them", "[helpup]")
+{
+    HelpUpState state = BeginHelpUp(10.0, kStyle);
+    REQUIRE(state.deadline == 10.0 + kStyle.maxSeconds);
+
+    REQUIRE(AdvanceHelpUp(state, ByThem(), 10.5, kStyle) == HelpUpEnd::None);
+    REQUIRE(AdvanceHelpUp(state, ByThem(), 11.4, kStyle) == HelpUpEnd::None);
+    REQUIRE(AdvanceHelpUp(state, ByThem(), 11.5, kStyle) == HelpUpEnd::Raised);
+}
+
+TEST_CASE("a knock or a step too far stops the moment where it is, and it goes on from there", "[helpup]")
+{
+    HelpUpState state = BeginHelpUp(0.0, kStyle);
+    REQUIRE(AdvanceHelpUp(state, ByThem(), 1.0, kStyle) == HelpUpEnd::None);
+    REQUIRE(state.held == 1.0);
+
+    HelpUpSeen knocked = ByThem();
+    knocked.helperKnocked = true;
+    REQUIRE(AdvanceHelpUp(state, knocked, 1.5, kStyle) == HelpUpEnd::None);
+    // Nothing gained while knocked about, and nothing lost.
+    REQUIRE(state.held == 1.0);
+    REQUIRE(AdvanceHelpUp(state, ByThem(), 1.75, kStyle) == HelpUpEnd::None);
+    REQUIRE(state.held == 1.25);
+    // 1.5 s by them in all, not 1.5 s since the knock.
+    REQUIRE(AdvanceHelpUp(state, ByThem(), 2.0, kStyle) == HelpUpEnd::Raised);
+
+    HelpUpState pushed = BeginHelpUp(0.0, kStyle);
+    REQUIRE(AdvanceHelpUp(pushed, ByThem(kStyle.reach + 50.0f), 1.0, kStyle) == HelpUpEnd::None);
+    REQUIRE(pushed.held == 0.0);
+    REQUIRE(AdvanceHelpUp(pushed, ByThem(), 2.0, kStyle) == HelpUpEnd::None);
+    REQUIRE(AdvanceHelpUp(pushed, ByThem(), 2.25, kStyle) == HelpUpEnd::None);
+    REQUIRE(AdvanceHelpUp(pushed, ByThem(), 2.5, kStyle) == HelpUpEnd::Raised);
+}
+
+TEST_CASE("under blows the moment still adds up to a raise", "[helpup]")
+{
+    // Seen in play 2026-12-11: knocked two or three times in six seconds, a
+    // helper never had three seconds in one go, and the fallen lay a minute.
+    HelpUpState state = BeginHelpUp(0.0, kStyle);
+    HelpUpSeen knocked = ByThem();
+    knocked.helperKnocked = true;
+    HelpUpEnd end = HelpUpEnd::None;
+    // Knocked about every other half second. Half-second steps, counted
+    // whole so the clock does not drift.
+    int step = 0;
+    for (; step <= 20 && end == HelpUpEnd::None; ++step)
+        end = AdvanceHelpUp(state, step % 2 == 0 ? knocked : ByThem(), step * 0.5, kStyle);
+    REQUIRE(end == HelpUpEnd::Raised);
+    // Three clear half seconds: the steps at 0.5, 1.5 and 2.5.
+    REQUIRE((step - 1) * 0.5 == 2.5);
+    REQUIRE(state.knocks == 3);
+}
+
+TEST_CASE("an attempt that never gets a moment by them is given up at the limit, and rested after", "[helpup]")
+{
+    HelpUpState state = BeginHelpUp(0.0, kStyle);
+    HelpUpSeen knocked = ByThem();
+    knocked.helperKnocked = true;
+    HelpUpEnd end = HelpUpEnd::None;
+    int step = 1;
+    for (; step <= 40 && end == HelpUpEnd::None; ++step)
+        end = AdvanceHelpUp(state, knocked, step * 0.5, kStyle);
+    REQUIRE(end == HelpUpEnd::Timeout);
+    REQUIRE((step - 1) * 0.5 == kStyle.maxSeconds);
+    REQUIRE(RestsAfter(HelpUpEnd::Timeout));
+}
+
+TEST_CASE("a helper too hurt lets go, by them or on the way, and rests", "[helpup]")
+{
+    REQUIRE(HelpUpStyle{}.bailHealth == 0.25f);
+
+    HelpUpState state = BeginHelpUp(0.0, kStyle);
+    HelpUpSeen hurt = ByThem();
+    hurt.helperHealthShare = 0.3f;
+    REQUIRE(AdvanceHelpUp(state, hurt, 0.5, kStyle) == HelpUpEnd::None);
+    // On the line itself: still at it.
+    hurt.helperHealthShare = 0.25f;
+    REQUIRE(AdvanceHelpUp(state, hurt, 0.75, kStyle) == HelpUpEnd::None);
+    hurt.helperHealthShare = 0.2f;
+    REQUIRE(AdvanceHelpUp(state, hurt, 1.0, kStyle) == HelpUpEnd::HelperHurt);
+
+    HelpUpState running = BeginHelpUp(0.0, kStyle, 800.0f, true);
+    HelpUpSeen onTheWay = ByThem(600.0f);
+    onTheWay.helperHealthShare = 0.1f;
+    REQUIRE(AdvanceHelpUp(running, onTheWay, 1.0, kStyle) == HelpUpEnd::HelperHurt);
+
+    REQUIRE(RestsAfter(HelpUpEnd::HelperHurt));
+    REQUIRE(std::string(ToString(HelpUpEnd::HelperHurt)) != "?");
+
+    // A reading that is no number is no reason to let go.
+    HelpUpState odd = BeginHelpUp(0.0, kStyle);
+    HelpUpSeen unread = ByThem();
+    unread.helperHealthShare = std::numeric_limits<float>::quiet_NaN();
+    REQUIRE(AdvanceHelpUp(odd, unread, 0.5, kStyle) == HelpUpEnd::None);
+}
+
+TEST_CASE("while they hold, half of what the helper loses is given back", "[helpup]")
+{
+    REQUIRE(HelpUpStyle{}.shield == 0.5f);
+    REQUIRE(ShieldRefund(100.0f, 60.0f, 0.5f) == Catch::Approx(20.0));
+    REQUIRE(ShieldRefund(100.0f, 100.0f, 0.5f) == 0.0f);
+    // Healed in between: nothing to give back, and nothing taken.
+    REQUIRE(ShieldRefund(60.0f, 100.0f, 0.5f) == 0.0f);
+    REQUIRE(ShieldRefund(100.0f, 60.0f, 0.0f) == 0.0f);
+    // All of it at the most.
+    REQUIRE(ShieldRefund(100.0f, 60.0f, 3.0f) == Catch::Approx(40.0));
+    // Below nothing (a blow that took them past it) counts from where they are.
+    REQUIRE(ShieldRefund(30.0f, -20.0f, 0.5f) == Catch::Approx(25.0));
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    REQUIRE(ShieldRefund(nan, 60.0f, 0.5f) == 0.0f);
+    REQUIRE(ShieldRefund(100.0f, nan, 0.5f) == 0.0f);
+}
+
+TEST_CASE("an attempt with nothing left to do ends at once, without a rest", "[helpup]")
+{
+    HelpUpState state = BeginHelpUp(0.0, kStyle);
+
+    HelpUpSeen up = ByThem();
+    up.targetDown = false;
+    REQUIRE(AdvanceHelpUp(state, up, 0.5, kStyle) == HelpUpEnd::AlreadyUp);
+
+    HelpUpSeen gone = ByThem();
+    gone.targetPresent = false;
+    REQUIRE(AdvanceHelpUp(state, gone, 0.5, kStyle) == HelpUpEnd::TargetGone);
+
+    HelpUpSeen helperDown = ByThem();
+    helperDown.helperAble = false;
+    REQUIRE(AdvanceHelpUp(state, helperDown, 0.5, kStyle) == HelpUpEnd::HelperDown);
+
+    for (const auto end : {HelpUpEnd::Raised, HelpUpEnd::AlreadyUp, HelpUpEnd::TargetGone, HelpUpEnd::HelperDown,
+                           HelpUpEnd::CombatOver, HelpUpEnd::Abandoned})
+        REQUIRE_FALSE(RestsAfter(end));
+    for (const auto end : {HelpUpEnd::None, HelpUpEnd::Raised, HelpUpEnd::AlreadyUp, HelpUpEnd::TargetGone,
+                           HelpUpEnd::HelperDown, HelpUpEnd::Timeout, HelpUpEnd::CombatOver, HelpUpEnd::Abandoned})
+        REQUIRE(std::string(ToString(end)) != "?");
+}
+
+TEST_CASE("a blink out of the fight does not end an attempt; the fight ending does", "[helpup]")
+{
+    HelpUpState state = BeginHelpUp(0.0, kStyle);
+    HelpUpSeen out = ByThem(kStyle.reach + 50.0f);
+    out.helperInCombat = false;
+    REQUIRE(AdvanceHelpUp(state, out, 0.2, kStyle) == HelpUpEnd::None);
+    REQUIRE(AdvanceHelpUp(state, out, 1.0, kStyle) == HelpUpEnd::None);
+    REQUIRE(AdvanceHelpUp(state, out, 1.8, kStyle) == HelpUpEnd::CombatOver);
+}
+
+TEST_CASE("the one raised stands with 30% of their health, and at least the engine's threshold", "[helpup]")
+{
+    // The game's share: 15 % of 200 is 30; a NPC's own value wins.
+    REQUIRE(BleedoutThreshold(false, 0.0f, 0.15f, 200.0f) == Catch::Approx(30.0));
+    REQUIRE(BleedoutThreshold(true, 50.0f, 0.15f, 200.0f) == Catch::Approx(50.0));
+
+    // From nothing to 30 % of 200: 60.
+    REQUIRE(RaiseAmount(0.0f, 200.0f, 30.0f, 0.30f) == Catch::Approx(60.0));
+    // Partway there: only the rest.
+    REQUIRE(RaiseAmount(25.0f, 200.0f, 30.0f, 0.30f) == Catch::Approx(35.0));
+    // There already, and down all the same (seen in play 2026-12-11: a raise
+    // of +0 left them lying): the engine stands someone up when health is
+    // restored to them, not when it is merely there, so a point is restored
+    // whatever they have. Never a heal worth the name.
+    REQUIRE(kRaiseNudge == 1.0f);
+    REQUIRE(RaiseAmount(70.0f, 200.0f, 30.0f, 0.30f) == Catch::Approx(1.0));
+    REQUIRE(RaiseAmount(60.0f, 200.0f, 30.0f, 0.30f) == Catch::Approx(1.0));
+    REQUIRE(RaiseAmount(59.5f, 200.0f, 30.0f, 0.30f) == Catch::Approx(1.0));
+    REQUIRE(RaiseAmount(200.0f, 200.0f, 30.0f, 0.30f) == Catch::Approx(1.0));
+    // A record's threshold above the share: a point over it, so they stand.
+    REQUIRE(RaiseAmount(0.0f, 200.0f, 100.0f, 0.30f) == Catch::Approx(101.0));
+    // Never past the top.
+    REQUIRE(RaiseAmount(0.0f, 20.0f, 30.0f, 0.30f) == Catch::Approx(20.0));
+    REQUIRE(RaiseAmount(0.0f, 0.0f, 30.0f, 0.30f) == Catch::Approx(0.0));
+}
+
+TEST_CASE("the help up tuning is held to its ranges", "[helpup]")
+{
+    HelpUpStyle wild;
+    wild.reach = 5000.0f;
+    wild.holdSeconds = -1.0;
+    wild.staminaCost = 3.0f;
+    wild.raiseHealth = -0.2f;
+    const HelpUpStyle held = wild.Clamped();
+    REQUIRE(held.reach == HelpUpStyle::kReachMax);
+    REQUIRE(held.holdSeconds == HelpUpStyle::kHoldMin);
+    REQUIRE(held.staminaCost == HelpUpStyle::kCostMax);
+    REQUIRE(held.raiseHealth == HelpUpStyle::kRaiseMin);
+    wild.maxSeconds = 500.0;
+    wild.bailHealth = 2.0f;
+    wild.shield = -1.0f;
+    const HelpUpStyle more = wild.Clamped();
+    REQUIRE(more.maxSeconds == HelpUpStyle::kMaxMax);
+    REQUIRE(more.bailHealth == HelpUpStyle::kBailMax);
+    REQUIRE(more.shield == HelpUpStyle::kShieldMin);
+    REQUIRE(HelpUpStyle{}.Clamped() == HelpUpStyle{});
+}
+
+TEST_CASE("running over, the moment by them begins on arrival", "[helpup]")
+{
+    HelpUpState state = BeginHelpUp(0.0, kStyle, 800.0f, true);
+    REQUIRE(state.walking);
+    // Closing in: still walking, whatever the moment's clock would say.
+    REQUIRE(AdvanceHelpUp(state, ByThem(600.0f), 1.0, kStyle) == HelpUpEnd::None);
+    REQUIRE(AdvanceHelpUp(state, ByThem(400.0f), 2.0, kStyle) == HelpUpEnd::None);
+    REQUIRE(state.walking);
+    // Within reach: the walk is over and the moment starts here.
+    REQUIRE(AdvanceHelpUp(state, ByThem(150.0f), 3.0, kStyle) == HelpUpEnd::None);
+    REQUIRE_FALSE(state.walking);
+    REQUIRE(state.deadline == 3.0 + kStyle.maxSeconds);
+    REQUIRE(AdvanceHelpUp(state, ByThem(), 4.4, kStyle) == HelpUpEnd::None);
+    REQUIRE(AdvanceHelpUp(state, ByThem(), 4.6, kStyle) == HelpUpEnd::Raised);
+}
+
+TEST_CASE("a run that gets no closer is given up, and rested after", "[helpup]")
+{
+    HelpUpState state = BeginHelpUp(0.0, kStyle, 800.0f, true);
+    HelpUpEnd end = HelpUpEnd::None;
+    int step = 0;
+    for (; step <= 40 && end == HelpUpEnd::None; ++step)
+        end = AdvanceHelpUp(state, ByThem(790.0f), step * 0.5, kStyle);
+    const double t = step * 0.5;
+    REQUIRE(end == HelpUpEnd::Unreached);
+    REQUIRE(t - 0.5 <= kStallSeconds + 0.5);
+    REQUIRE(RestsAfter(HelpUpEnd::Unreached));
+    REQUIRE(std::string(ToString(HelpUpEnd::Unreached)) != "?");
+
+    // The fallen up on the way: over at once, without a rest.
+    HelpUpState up = BeginHelpUp(0.0, kStyle, 800.0f, true);
+    HelpUpSeen stood = ByThem(600.0f);
+    stood.targetDown = false;
+    REQUIRE(AdvanceHelpUp(up, stood, 1.0, kStyle) == HelpUpEnd::AlreadyUp);
+}
+
+TEST_CASE("help up, or a run begun within reach, walks nowhere", "[helpup]")
+{
+    REQUIRE_FALSE(BeginHelpUp(0.0, kStyle, 800.0f, false).walking);
+    REQUIRE_FALSE(BeginHelpUp(0.0, kStyle, 150.0f, true).walking);
+}
+
+TEST_CASE("what broke the moment is counted once per break", "[helpup]")
+{
+    HelpUpState state = BeginHelpUp(0.0, kStyle);
+    HelpUpSeen knocked = ByThem();
+    knocked.helperKnocked = true;
+    // A knock lasting three ticks is one.
+    REQUIRE(AdvanceHelpUp(state, knocked, 0.5, kStyle) == HelpUpEnd::None);
+    REQUIRE(AdvanceHelpUp(state, knocked, 1.0, kStyle) == HelpUpEnd::None);
+    REQUIRE(AdvanceHelpUp(state, knocked, 1.5, kStyle) == HelpUpEnd::None);
+    REQUIRE(state.knocks == 1);
+    REQUIRE(AdvanceHelpUp(state, ByThem(), 2.0, kStyle) == HelpUpEnd::None);
+    // Then a step out of reach, and another knock after a clear tick.
+    REQUIRE(AdvanceHelpUp(state, ByThem(kStyle.reach + 10.0f), 2.5, kStyle) == HelpUpEnd::None);
+    REQUIRE(AdvanceHelpUp(state, ByThem(), 3.0, kStyle) == HelpUpEnd::None);
+    REQUIRE(AdvanceHelpUp(state, knocked, 3.5, kStyle) == HelpUpEnd::None);
+    REQUIRE(state.knocks == 2);
+    REQUIRE(state.strays == 1);
+}
+
+TEST_CASE("the ring over the fallen fills with the time by them, and waits while it is broken", "[helpup]")
+{
+    HelpUpState state = BeginHelpUp(0.0, kStyle);
+    REQUIRE(HelpUpProgress(state, 0.0, kStyle) == 0.0f);
+    REQUIRE(AdvanceHelpUp(state, ByThem(), 0.75, kStyle) == HelpUpEnd::None);
+    REQUIRE(HelpUpProgress(state, 0.75, kStyle) == Catch::Approx(0.5f));
+
+    // A knock stops it where it is, and it fills on from there.
+    HelpUpSeen knocked = ByThem();
+    knocked.helperKnocked = true;
+    REQUIRE(AdvanceHelpUp(state, knocked, 1.0, kStyle) == HelpUpEnd::None);
+    REQUIRE(HelpUpProgress(state, 1.0, kStyle) == Catch::Approx(0.5f));
+    REQUIRE(HelpUpProgress(state, 1.4, kStyle) == Catch::Approx(0.5f));
+    REQUIRE(AdvanceHelpUp(state, ByThem(), 1.25, kStyle) == HelpUpEnd::None);
+    REQUIRE(HelpUpProgress(state, 1.25, kStyle) == Catch::Approx(1.0f / 1.5f));
+
+    // Never past full, and full at once for a moment of no length.
+    REQUIRE(HelpUpProgress(state, 9.0, kStyle) == 1.0f);
+    HelpUpStyle instant = kStyle;
+    instant.holdSeconds = 0.0;
+    REQUIRE(HelpUpProgress(state, 1.5, instant) == 1.0f);
+}
+
+TEST_CASE("running over, the ring stays empty until they arrive", "[helpup]")
+{
+    HelpUpState state = BeginHelpUp(0.0, kStyle, 800.0f, true);
+    REQUIRE(AdvanceHelpUp(state, ByThem(600.0f), 1.0, kStyle) == HelpUpEnd::None);
+    REQUIRE(HelpUpProgress(state, 1.0, kStyle) == 0.0f);
+    REQUIRE(AdvanceHelpUp(state, ByThem(150.0f), 2.0, kStyle) == HelpUpEnd::None);
+    REQUIRE(HelpUpProgress(state, 2.0, kStyle) == 0.0f);
+    REQUIRE(HelpUpProgress(state, 2.75, kStyle) == Catch::Approx(0.5f));
+}
+
+TEST_CASE("a help up by default is 3 s by them, with 20 s to get them", "[helpup]")
+{
+    constexpr HelpUpStyle defaults{};
+    REQUIRE(defaults.holdSeconds == 3.0);
+    // Not a limit a helper under blows runs into (it was 6 s, and they did):
+    // only the end of an attempt that is getting nowhere.
+    REQUIRE(defaults.maxSeconds == 20.0);
+    REQUIRE(defaults.restSeconds == 5.0);
+    REQUIRE(defaults.Clamped() == defaults);
+}
+
+TEST_CASE("the ini's balance becomes the tuning a raise runs on", "[helpup]")
+{
+    REQUIRE(StyleOf(fhu::Settings{}) == HelpUpStyle{});
+
+    fhu::Settings settings;
+    settings.holdSeconds = 4.5;
+    settings.raiseHealthPercent = 50.0f;
+    settings.staminaCostPercent = 0.0f;
+    settings.coverPercent = 75.0f;
+    settings.retreatHealthPercent = 10.0f;
+    settings.restSeconds = 2.0;
+    const HelpUpStyle style = StyleOf(settings);
+    REQUIRE(style.holdSeconds == 4.5);
+    REQUIRE(style.raiseHealth == Catch::Approx(0.5f));
+    REQUIRE(style.staminaCost == 0.0f);
+    REQUIRE(style.shield == Catch::Approx(0.75f));
+    REQUIRE(style.bailHealth == Catch::Approx(0.1f));
+    REQUIRE(style.restSeconds == 2.0);
+    REQUIRE(style.reach == HelpUpStyle{}.reach);
+    REQUIRE(style.maxSeconds == HelpUpStyle{}.maxSeconds);
+
+    // Whatever is handed in, the tuning stays in its ranges.
+    settings.raiseHealthPercent = 5000.0f;
+    REQUIRE(StyleOf(settings).raiseHealth == HelpUpStyle::kRaiseMax);
+}
+
+TEST_CASE("between two steps the ring fills at the pace of the moment, and stands still while it is broken", "[helpup]")
+{
+    // Seen in play 2026-12-11: told its fill only twice a second, the ring
+    // was at three quarters when the fallen stood.
+    HelpUpState state = BeginHelpUp(0.0, kStyle);
+    REQUIRE(HelpUpFillRate(state, kStyle) == Catch::Approx(1.0 / kStyle.holdSeconds));
+
+    HelpUpSeen knocked = ByThem();
+    knocked.helperKnocked = true;
+    REQUIRE(AdvanceHelpUp(state, knocked, 0.5, kStyle) == HelpUpEnd::None);
+    REQUIRE(HelpUpFillRate(state, kStyle) == 0.0f);
+    REQUIRE(AdvanceHelpUp(state, ByThem(), 1.0, kStyle) == HelpUpEnd::None);
+    REQUIRE(HelpUpFillRate(state, kStyle) > 0.0f);
+
+    // Running over: nothing fills.
+    const HelpUpState running = BeginHelpUp(0.0, kStyle, 800.0f, true);
+    REQUIRE(HelpUpFillRate(running, kStyle) == 0.0f);
+    // A moment of no length is full already.
+    HelpUpStyle instant = kStyle;
+    instant.holdSeconds = 0.0;
+    REQUIRE(HelpUpFillRate(state, instant) == 0.0f);
+}

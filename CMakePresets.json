@@ -1,0 +1,42 @@
+{
+    "version": 3,
+    "cmakeMinimumRequired": {
+        "major": 3,
+        "minor": 21,
+        "patch": 0
+    },
+    "configurePresets": [
+        {
+            "name": "msvc-vcpkg",
+            "hidden": true,
+            "description": "MSVC driven by Ninja; libraries from vcpkg, static, against the DLL runtime, which is what CommonLibSSE-NG is built for",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/${presetName}",
+            "toolchainFile": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
+            "cacheVariables": {
+                "CMAKE_CXX_COMPILER": "cl",
+                "VCPKG_TARGET_TRIPLET": "x64-windows-static-md",
+                "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL"
+            }
+        },
+        {
+            "name": "tests",
+            "inherits": "msvc-vcpkg",
+            "displayName": "The logic in src/core and its unit tests; the game library is not built",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug",
+                "FHU_PLUGIN": false
+            }
+        },
+        {
+            "name": "plugin",
+            "inherits": "msvc-vcpkg",
+            "displayName": "FollowerHelpUp.dll, optimised, and the unit tests",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release",
+                "FHU_PLUGIN": true,
+                "VCPKG_MANIFEST_FEATURES": "skse-plugin"
+            }
+        }
+    ]
+}

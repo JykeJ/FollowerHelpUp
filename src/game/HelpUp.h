@@ -1,0 +1,39 @@
+// Our own code, first written in our fork of Follower Tactics (branch helpup-prompt).
+#pragma once
+// Followers raising each other from bleedout (core/HelpUp.h has the rules
+// and why). Each tick the fallen of the party are matched with the followers
+// able to help (core/Choose.h): the one chosen is drawn over to the fallen
+// through the fight by a combat area of the engine's own kind
+// (game/CombatArea.h), held by them with the same area made small, and after
+// three seconds there in all -- a knock stops the count, it does not undo it --
+// the fallen stands with 30% of their health; the helper pays in stamina.
+// While they hold there, half of the health they lose is given back to them. A ring over the fallen fills for that moment
+// (game/HelpUpRing.h). The player is neither raised nor a helper.
+
+#include <vector>
+
+namespace RE
+{
+class Actor;
+} // namespace RE
+
+namespace fhu::game
+{
+
+// Each tick, fighting or not: attempts under way are stepped (one must not
+// outlive its fight), then whoever is down and unattended is matched with a
+// helper from `followers`, and those attempts begin. Game thread, with the
+// state lock held. False when there is nothing left to see to -- nobody
+// down, no attempt, no rest, nobody raised whose fight is still on -- and
+// the tick may sleep until the next follower goes down.
+[[nodiscard]] bool TickHelpUps(double now, const std::vector<RE::Actor *> &followers);
+
+// Let every attempt go: before the game is left for another save. The areas
+// are released first. (Not before a save: an attempt carries on through
+// one, plugin.cpp.)
+void EndAllHelpUps(const char *why);
+
+// Forget everything: a game loaded or begun. The handles mean nothing in it.
+void ResetHelpUps();
+
+} // namespace fhu::game

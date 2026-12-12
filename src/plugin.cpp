@@ -1,0 +1,100 @@
+// SKSE entry point. No trampoline, no forms of our own, nothing written to a
+// record. One vtable slot is taken, for the ring (game/HelpUpRing.cpp), and
+// one of the engine's events is listened to (game/Tick.cpp); both are gone
+// with the DLL. What the mod decides is tested under Catch2 (tests/); the
+// plugin links the same fhu_core the tests do.
+
+#include "core/Version.h"
+#include "game/CombatArea.h"
+#include "game/HelpUp.h"
+#include "game/HelpUpRing.h"
+#include "game/Log.h"
+#include "game/Menu.h"
+#include "game/PlayerPulse.h"
+#include "game/Save.h"
+#include "game/Settings.h"
+#include "game/State.h"
+#include "game/Tick.h"
+
+namespace
+{
+
+void OnMessage(SKSE::MessagingInterface::Message *message)
+{
+    switch (message->type)
+    {
+    case SKSE::MessagingInterface::kDataLoaded:
+        fhu::log::info("data loaded");
+        fhu::game::InstallTick();
+        fhu::game::InstallMenu();
+        fhu::game::InstallHelpUpRings();
+        fhu::game::InstallPlayerPulse();
+        break;
+
+    // Before the game writes a save: no area of ours may be in it switched
+    // on or carrying our mark (game/CombatArea.h has why). Whoever is on
+    // their way to someone carries on -- the next look gives them a new area
+    // -- so a save, an autosave included, costs the fallen nothing. (Until
+    // 2026-12-12 it ended every attempt, and the ring began again from
+    // empty.)
+    case SKSE::MessagingInterface::kSaveGame:
+    {
+        const auto lock = fhu::game::LockState();
+        fhu::game::OrphanAllAreas();
+        break;
+    }
+
+    // Before the game leaves this one for another save: nobody is on their
+    // way to anyone any more.
+    case SKSE::MessagingInterface::kPreLoadGame:
+    {
+        const auto lock = fhu::game::LockState();
+        fhu::game::EndAllHelpUps("loading");
+        fhu::game::OrphanAllAreas();
+        break;
+    }
+
+    // A break in the game's own timeline. The ini is read again, so a number
+    // changed between two loads takes effect without restarting the game.
+    // The save's records are read by now: SKSE reverts, loads, and only then
+    // sends this.
+    case SKSE::MessagingInterface::kPostLoadGame:
+    case SKSE::MessagingInterface::kNewGame:
+    {
+        fhu::log::info("{}", message->type == SKSE::MessagingInterface::kNewGame ? "a new game begins"
+                                                                                  : "a save is loaded");
+
+        const auto lock = fhu::game::LockState();
+        fhu::game::LoadSettings();
+        fhu::game::ResetHelpUps();
+        fhu::game::ResetTick();
+        break;
+    }
+
+    default:
+        break;
+    }
+}
+
+} // namespace
+
+SKSEPluginLoad(const SKSE::LoadInterface *skse)
+{
+    // Our own file first, so that everything after it can say what it does.
+    // The game library is told not to open a log of its own: it would be the
+    // same FollowerHelpUp.log, opened afresh over ours.
+    fhu::log::Init();
+    SKSE::Init(skse, {.log = false});
+
+    fhu::log::info("{} {} loaded (game {})", fhu::kModName, fhu::Version(), skse->RuntimeVersion().string("."));
+    fhu::game::LoadSettings();
+
+    // The run distances live in the co-save: SKSE is told now, before any
+    // save can be loaded.
+    fhu::game::RegisterSaveData();
+
+    if (!SKSE::GetMessagingInterface()->RegisterListener(OnMessage))
+        fhu::log::error("could not register for SKSE's messages -- nothing of the mod will start");
+
+    return true;
+}

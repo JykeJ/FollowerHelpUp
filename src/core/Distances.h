@@ -1,0 +1,72 @@
+#pragma once
+// How far each follower runs to help. The ini has one distance for everyone
+// (core/Settings.h); the menu's page gives a follower one of their own, and
+// only those are kept here and written into the save. A follower the page
+// never touched follows the ini, so a number changed there reaches them at
+// once. No Skyrim.
+
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace fhu
+{
+
+struct FollowerDistance
+{
+    std::string key;  // "Skyrim.esm-A2C94" (core/FollowerKey.h)
+    std::string name; // for a human reading the save's record
+    float runDistance{0.0f};
+
+    friend bool operator==(const FollowerDistance &, const FollowerDistance &) = default;
+};
+
+class Distances
+{
+  public:
+    // The player's own value for this follower, else `iniDefault`.
+    [[nodiscard]] float For(std::string_view key, float iniDefault) const;
+    [[nodiscard]] bool Has(std::string_view key) const;
+    // Held to what the slider offers, 0 to 3072. Zero is a choice like any
+    // other: this follower never helps.
+    void Set(std::string_view key, std::string_view name, float runDistance);
+    void Clear();
+    // Sorted by key, each key once.
+    [[nodiscard]] const std::vector<FollowerDistance> &Entries() const noexcept
+    {
+        return entries_;
+    }
+
+    friend bool operator==(const Distances &, const Distances &) = default;
+
+  private:
+    std::vector<FollowerDistance> entries_;
+};
+
+// Who the menu's page lists: the followers near the player, within this many
+// game units (one cell of the open world, about 58 m). A follower told to
+// wait down the road is still in the loaded world, and is not with the
+// player; their distance, if one was set, is kept all the same.
+inline constexpr float kNearPlayerUnits = 4096.0f;
+[[nodiscard]] bool IsNearPlayer(float distance) noexcept;
+
+// The menu's slider: 49 stops, 64 units apart, from 0 (off) to 3072.
+inline constexpr float kRunDistanceStep = 64.0f;
+inline constexpr int kRunDistanceSteps = 48;
+// The stop nearest to a distance; a distance above nothing is never stop 0,
+// which reads as off.
+[[nodiscard]] int RunDistanceStep(float units);
+[[nodiscard]] float RunDistanceAtStep(int step);
+// How a distance reads on the page: "Off" at nothing, else "1536 (22 m)" --
+// game units, and metres at 0.0143 m to the unit.
+[[nodiscard]] std::string RunDistanceLabel(float units);
+
+// {"followers":[{"key":"Skyrim.esm-A2C94","name":"Lydia","runDistance":600}]}
+[[nodiscard]] std::string DistancesToJson(const Distances &distances);
+// None: text that is not ours to read (not JSON, not an object, a list that
+// is not one). An entry that makes no sense -- no key, a distance that is not
+// a number -- is skipped and the rest kept. Never throws.
+[[nodiscard]] std::optional<Distances> DistancesFromJson(std::string_view json);
+
+} // namespace fhu

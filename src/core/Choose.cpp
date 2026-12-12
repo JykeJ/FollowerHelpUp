@@ -1,0 +1,105 @@
+#include "core/Choose.h"
+
+#include <algorithm>
+#include <cstddef>
+#include <tuple>
+
+namespace fhu
+{
+
+const char *ToString(NoHelp why) noexcept
+{
+    switch (why)
+    {
+    case NoHelp::None:
+        return "can help";
+    case NoHelp::Self:
+        return "is the one down";
+    case NoHelp::Down:
+        return "is down too";
+    case NoHelp::NotInFight:
+        return "is not in the fight";
+    case NoHelp::Busy:
+        return "is helping someone else";
+    case NoHelp::Resting:
+        return "is resting after an attempt given up";
+    case NoHelp::SwitchedOff:
+        return "has a run distance of 0";
+    case NoHelp::Hurt:
+        return "is too hurt";
+    case NoHelp::Tired:
+        return "has not the stamina";
+    case NoHelp::NoDistance:
+        return "is nowhere to be measured from";
+    case NoHelp::TooFar:
+        return "is too far";
+    case NoHelp::CannotBeDrawn:
+        return "is not by them, and followers cannot be drawn here";
+    }
+    return "?";
+}
+
+NoHelp WhyNoHelp(const HelperSeen &helper, std::size_t fallenIndex, ActorId fallenId, float holdReach) noexcept
+{
+    if (helper.id == fallenId)
+        return NoHelp::Self;
+    if (!helper.able)
+        return NoHelp::Down;
+    if (!helper.inCombat)
+        return NoHelp::NotInFight;
+    if (helper.busy)
+        return NoHelp::Busy;
+    if (helper.resting)
+        return NoHelp::Resting;
+    if (!(helper.runDistance > 0.0f))
+        return NoHelp::SwitchedOff;
+    if (helper.healthShare < helper.minHealthShare)
+        return NoHelp::Hurt;
+    if (!(helper.stamina >= helper.staminaCost))
+        return NoHelp::Tired;
+    if (fallenIndex >= helper.distanceTo.size())
+        return NoHelp::NoDistance;
+    const float distance = helper.distanceTo[fallenIndex];
+    // Written this way round so that a distance that is not a number is no
+    // pair: it must not reach the sort in ChooseHelpers.
+    if (!(distance >= 0.0f))
+        return NoHelp::NoDistance;
+    if (!(distance <= helper.runDistance))
+        return NoHelp::TooFar;
+    if (distance > holdReach && !helper.canRun)
+        return NoHelp::CannotBeDrawn;
+    return NoHelp::None;
+}
+
+std::vector<Pairing> ChooseHelpers(std::span<const FallenSeen> fallen, std::span<const HelperSeen> helpers,
+                                   float holdReach)
+{
+    // Every pair that could be begun.
+    std::vector<Pairing> possible;
+    for (const HelperSeen &helper : helpers)
+        for (std::size_t i = 0; i < fallen.size(); ++i)
+        {
+            const FallenSeen &one = fallen[i];
+            if (one.raisedThisFight || one.beingHelped)
+                continue;
+            if (WhyNoHelp(helper, i, one.id, holdReach) == NoHelp::None)
+                possible.push_back({helper.id, one.id, helper.distanceTo[i]});
+        }
+
+    std::ranges::sort(possible, [](const Pairing &a, const Pairing &b) {
+        return std::tie(a.distance, a.helper, a.fallen) < std::tie(b.distance, b.helper, b.fallen);
+    });
+
+    // The nearest pair first; each side is promised once.
+    std::vector<Pairing> chosen;
+    for (const Pairing &pair : possible)
+    {
+        const bool taken = std::ranges::any_of(
+            chosen, [&](const Pairing &c) { return c.helper == pair.helper || c.fallen == pair.fallen; });
+        if (!taken)
+            chosen.push_back(pair);
+    }
+    return chosen;
+}
+
+} // namespace fhu
