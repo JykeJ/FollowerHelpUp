@@ -21,6 +21,13 @@ void ForgetPlayerDown();
 // A source has the player down now. Any thread.
 [[nodiscard]] bool PlayerDown() noexcept;
 
+// Shadow of Skyrim (Shadow of Skyrim.esp, Syclonix) has the player in the
+// engine's own bleedout, kept there for a few seconds, and stands them up
+// itself within half a second of their health going above nothing (read in
+// its scripts 1.3.4, 2026-12-12). So the usual raise works; this says the
+// player will stand a moment after it, not at once.
+[[nodiscard]] bool ShadowOfSkyrimHolds();
+
 // Ask the source that has the player down to stand them up, with this share
 // of their maximum health. False when no source has them down. Game thread.
 bool RaisePlayer(float healthShare);

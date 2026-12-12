@@ -52,7 +52,8 @@ void __stdcall Render()
         log::info("menu: followers help the player up: {}", helpPlayer ? "on" : "off");
     }
     Im::TextDisabled("%s", "When a death-alternative mod puts you down instead of letting you die. "
-                           "Supported: Death Alternative - Your Money or Your Life, Acheron.");
+                           "Supported: Death Alternative - Your Money or Your Life, Acheron (and Acheron NG), "
+                           "Shadow of Skyrim.");
     bool playerHelps = CurrentDistances().playerHelps;
     if (Im::Checkbox("I help followers up", &playerHelps))
     {

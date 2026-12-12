@@ -219,6 +219,8 @@ struct Paid
     bool daymoylLifted = false;
     // Acheron was asked to stand them up (game/Acheron.h).
     bool acheron = false;
+    // Shadow of Skyrim stands the player up itself, half a second later.
+    bool shadow = false;
 };
 
 // Death Alternative - Your Money or Your Life (daymoyl.esm) keeps a follower
@@ -268,6 +270,11 @@ Paid RaiseUp(RE::Actor *helper, RE::Actor *target)
             paid.acheron = true;
             paid.stood = true;
         }
+        else if (target->IsPlayerRef() && ShadowOfSkyrimHolds())
+        {
+            paid.shadow = true;
+            paid.stood = true;
+        }
         else
             paid.stood = !BleedingOut(target);
     }
@@ -296,6 +303,7 @@ void Report(const Attempt &attempt, RE::Actor *helper, RE::Actor *target, HelpUp
         what = paid.stood ? fmt::format("raised ({}; -{:.0f} stamina{})", numbers, paid.stamina,
                                         paid.daymoylLifted ? "; Death Alternative's hold lifted"
                                         : paid.acheron     ? "; Acheron asked to rescue"
+                                        : paid.shadow      ? "; Shadow of Skyrim stands them up"
                                                            : "")
                           : fmt::format("held by them, but they did NOT stand ({}) -- not counted, no stamina taken",
                                         numbers);

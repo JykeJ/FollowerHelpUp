@@ -9,7 +9,7 @@ fallen and goes on blocking and swinging at whatever is in the way.
 
 Followers also help the player up, when a death-alternative mod puts the player down (see below).
 
-**Status:** 0.1.0, built and played on Skyrim SE 1.6.1170. Licence: GPL-3.0.
+**Status:** 0.2.0, built and played on Skyrim SE 1.6.1170. Licence: GPL-3.0.
 
 The mod does nothing while everyone is on their feet. It wakes when the game itself says
 one of your followers went into bleedout, works for as long as someone is down or being
@@ -45,19 +45,28 @@ The numbers that keep it from being a free revive:
 
 ## The player
 
-Vanilla Skyrim has no downed state for the player, so this works only with a death-alternative
-mod that puts the player down. Supported so far: **Death Alternative - Your Money or Your Life**.
-When it puts you down, a follower runs over, the ring fills over you, and when it is full the mod
-asks Death Alternative to stand you up with the same share of health a follower gets. The same
-rules apply as for a follower (run distance, stamina, once a fight), and a follower goes to you before a downed follower. Death Alternative still has
-its own clock: if no follower gets there in time, it stands you up itself or goes on to its defeat
-scenario, as it would without this mod.
+**Followers help you up.** Vanilla Skyrim has no downed state for the player, so this works with a
+death-alternative mod that puts you down. Supported:
 
-With Death Alternative installed, a follower raised by another also has Death Alternative's
-Incapacitated debuff taken off, as Death Alternative's own revive spell does; otherwise it knocks
-them down again ten seconds later.
+- **Death Alternative - Your Money or Your Life**
+- **Acheron**, and **Acheron NG** (the same keyword and rescue call)
+- **Shadow of Skyrim** (in its default alternate-death mode)
 
-The menu's *Followers help me up* switch turns this off for the current save.
+When one of them puts you down, a follower runs over, the ring fills over you, and when it is full
+the mod asks that mod to stand you up, with the same share of health a follower gets. A follower
+goes to you before a downed follower; otherwise the rules are a follower's (run distance, stamina,
+once a fight). Each of these mods keeps its own clock: if no follower gets there in time, it stands
+you up itself or goes on to its defeat scenario, as it would without this mod. Shadow of Skyrim's
+window is short (6 s by default), so only a follower already near makes it.
+
+**You help followers up.** Stand by a downed follower: the ring fills while you stay, and the raise
+costs your stamina as it costs a follower. In a fight or out of one.
+
+Both have a switch in the menu (*Followers help me up*, *I help followers up*), saved with the run
+distances, on by default.
+
+With Death Alternative installed, a raised follower also has its Incapacitated debuff taken off, as
+its own revive spell does; with Acheron, its downed followers are raised through Acheron's rescue.
 
 ## Run distance
 

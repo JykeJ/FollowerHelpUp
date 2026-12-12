@@ -68,6 +68,16 @@ bool PlayerDown() noexcept
     return g_daymoylDown.load();
 }
 
+bool ShadowOfSkyrimHolds()
+{
+    static RE::TESQuest *const quest = [] {
+        auto *data = RE::TESDataHandler::GetSingleton();
+        return data ? data->LookupForm<RE::TESQuest>(0x80A, "Shadow of Skyrim.esp") : nullptr; // _ShadowOfSkyrimQuest
+    }();
+    auto *player = RE::PlayerCharacter::GetSingleton();
+    return quest && quest->IsRunning() && player && player->IsBleedingOut();
+}
+
 bool RaisePlayer(float healthShare)
 {
     if (!g_daymoylDown.load())
