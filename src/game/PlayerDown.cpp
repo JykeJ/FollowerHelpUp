@@ -13,8 +13,7 @@ namespace fhu::game
 namespace
 {
 
-// shortcut: one source; Acheron, Shadow of Skyrim and our own bleedout each
-// add their flag and their raise beside DAYMOYL's when they are supported.
+// Death Alternative has the player down (its events say so).
 std::atomic<bool> g_daymoylDown{false};
 
 std::vector<DefeatMod> g_supported{

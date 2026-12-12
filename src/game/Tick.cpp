@@ -75,7 +75,7 @@ class BleedoutSink final : public RE::BSTEventSink<RE::TESEnterBleedoutEvent>
             if (const auto *actor = event->actor->As<RE::Actor>(); actor && (actor->IsPlayerRef() || actor->IsPlayerTeammate()))
             {
                 if (actor->IsPlayerRef())
-                    log::info("player: the engine says the player went into bleedout");
+                    log::debug("player: the engine says the player went into bleedout");
                 Rouse();
             }
         return RE::BSEventNotifyControl::kContinue;

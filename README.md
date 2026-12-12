@@ -65,9 +65,10 @@ the mod asks that mod to stand you up, with the same share of health a follower 
 goes to you before a downed follower; otherwise the rules are a follower's (run distance, stamina,
 once a fight). Each of these mods keeps its own clock: if no follower gets there in time, it stands
 you up itself or goes on to its defeat scenario, as it would without this mod. Shadow of Skyrim
-keeps you down 6 s by default, or 36 s while a follower of yours is still standing (its *Allow
-revive* option, on by default); when your followers win the fight it stands you up itself. This
-mod adds the raise during the fight.
+keeps you down for its *Bleedout Timer* (6 s by default), and by its own scripts for 30 s more
+while a follower of yours is still standing near the enemy that beat you (its *Allow revive*
+option); in play the extra time did not always come, so raise the timer. When your followers win
+the fight it stands you up itself; this mod adds the raise during the fight.
 
 **You help followers up.** Stand by a downed follower: the ring fills while you stay, and the raise
 costs 30% of your stamina as it costs a follower, with the same cover against blows. In a fight or

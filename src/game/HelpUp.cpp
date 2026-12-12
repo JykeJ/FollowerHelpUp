@@ -449,14 +449,16 @@ bool ChooseAndBegin(double now, const std::vector<RE::Actor *> &followers)
     {
         const bool engineBleeding = player->IsBleedingOut() || ShadowOfSkyrimHolds();
         if (engineBleeding && !saidPlayerBleeding)
-            log::info("player: held down -- engine bleedout {}, Shadow of Skyrim holds {}, followers help you up {}, "
+            log::debug("player: held down -- engine bleedout {}, Shadow of Skyrim holds {}, followers help you up {}, "
                       "counted as down {}, health {:.0f}",
                       player->IsBleedingOut(), ShadowOfSkyrimHolds(), CurrentDistances().helpPlayer,
                       BleedingOut(player), ReadStat(player, RE::ActorValue::kHealth).current);
         saidPlayerBleeding = engineBleeding;
     }
     std::vector<RE::Actor *> maybeDown = followers;
-    if (CurrentDistances().helpPlayer)
+    // Only with a defeat mod we have tested: the switch is hidden without one, and an
+    // untested mod's bleedout (Price of Defeat, say) may refuse the raise.
+    if (CurrentDistances().helpPlayer && AnyDefeatModLoaded())
         maybeDown.push_back(RE::PlayerCharacter::GetSingleton());
     for (RE::Actor *actor : maybeDown)
     {
