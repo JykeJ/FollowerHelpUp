@@ -6,6 +6,7 @@
 
 #include "core/Version.h"
 #include "game/CombatArea.h"
+#include "game/Glow.h"
 #include "game/HelpUp.h"
 #include "game/HelpUpRing.h"
 #include "game/Log.h"
@@ -46,6 +47,7 @@ void OnMessage(SKSE::MessagingInterface::Message *message)
         const auto lock = fhu::game::LockState();
         fhu::game::OrphanAllAreas();
         fhu::game::OwnFallBeforeSave();
+        fhu::game::ForgetGlowsBeforeSave();
         break;
     }
 

@@ -3,9 +3,11 @@
 
 #include "core/Approach.h"
 #include "core/Choose.h"
+#include "core/Glow.h"
 #include "core/HelpUp.h"
 #include "game/Acheron.h"
 #include "game/CombatArea.h"
+#include "game/Glow.h"
 #include "game/HelpUpRing.h"
 #include "game/Log.h"
 #include "game/OwnFall.h"
@@ -54,6 +56,9 @@ struct Attempt
     // there is no such step yet. And how much was given back in all.
     float lastHealth = -1.0f;
     float shielded = 0.0f;
+    // The gold on each of them while the moment by them adds up (game/Glow.h).
+    HoldGlow helperGlow;
+    HoldGlow targetGlow;
 };
 
 // Game thread, all of it; nothing here outlives a load (ResetHelpUps).
@@ -94,6 +99,9 @@ struct DownSince
     double since{0.0};
 };
 std::vector<DownSince> g_downSince;
+
+// Who has glowed for whom (core/Glow.h): once a reason, no flicker.
+GlowMemory g_glows;
 
 struct Stat
 {
@@ -383,6 +391,10 @@ bool Step(Attempt &attempt, double now)
     const HelpUpEnd end = AdvanceHelpUp(attempt.state, seen, now, g_style);
     // From the step they arrive on, what they have is what is counted from.
     attempt.lastHealth = attempt.state.walking ? -1.0f : health.current;
+    // Gold on both while it adds up; fading on a knock, a step away, or the end.
+    const bool glowing = end == HelpUpEnd::None && HoldGlows(attempt.state);
+    KeepHoldGlow(attempt.helperGlow, helper, glowing, now);
+    KeepHoldGlow(attempt.targetGlow, target, glowing, now);
     if (end == HelpUpEnd::None)
     {
         // Kept aimed: put back if anything turned it off.
@@ -393,6 +405,10 @@ bool Step(Attempt &attempt, double now)
     }
     if (helper)
         ReleaseDraw(helper);
+    // Let go too hurt to go on: red, once.
+    if (const Glow glow = GlowFor(end); glow != Glow::None && helper && !helper->IsPlayerRef() &&
+                                        g_glows.ShouldGlow(attempt.targetId, attempt.helperId, glow, now))
+        FlashGlow(helper, glow);
     Paid paid;
     bool failed = RestsAfter(end);
     if (end == HelpUpEnd::Raised && target)
@@ -508,6 +524,13 @@ bool ChooseAndBegin(double now, const std::vector<RE::Actor *> &followers)
         const auto still = std::ranges::find(fallen, u.targetId, &FallenSeen::id);
         return still == fallen.end() || still->beingHelped;
     });
+    {
+        std::vector<ActorId> waiting;
+        for (const FallenSeen &f : fallen)
+            if (!f.beingHelped)
+                waiting.push_back(f.id);
+        g_glows.KeepOnly(waiting);
+    }
     for (std::size_t i = 0; i < fallen.size(); ++i)
         if (fallen[i].raisedThisFight && !fallen[i].beingHelped &&
             std::ranges::find(g_unhelped, fallen[i].id, &Unhelped::targetId) == g_unhelped.end())
@@ -583,6 +606,9 @@ bool ChooseAndBegin(double now, const std::vector<RE::Actor *> &followers)
         {
             const HelperSeen &helper = helpers[h];
             const NoHelp why = WhyNoHelp(helper, i, one.id, g_style.reach);
+            // Too tired or too hurt to come: a glow on them, once (core/Glow.h).
+            if (!able[h]->IsPlayerRef() && g_glows.ShouldGlow(one.id, helper.id, GlowFor(why), now))
+                FlashGlow(able[h], GlowFor(why));
             // Free to help, and sent to someone else who is down.
             const char *words = why == NoHelp::None ? "went to someone else" : ToString(why);
             std::string numbers;
@@ -635,6 +661,7 @@ bool TickHelpUps(double now, const std::vector<RE::Actor *> &followers)
         return now - r.outSince >= kFightOverAfter;
     });
     std::erase_if(g_attempts, [now](Attempt &a) { return Step(a, now); });
+    TickGlows(now);
     const bool anyoneDown = ChooseAndBegin(now, followers);
     // The player's own fall (game/OwnFall.h): its wait, and a fight won
     // while they lay there stands them up as a helper would, unpaid.
@@ -668,10 +695,12 @@ bool TickHelpUps(double now, const std::vector<RE::Actor *> &followers)
 void EndAllHelpUps(const char *why)
 {
     const double now = ReadPlayTime().seconds;
-    for (const Attempt &attempt : g_attempts)
+    for (Attempt &attempt : g_attempts)
     {
         const auto helper = attempt.helper.get();
         const auto target = attempt.target.get();
+        KeepHoldGlow(attempt.helperGlow, helper.get(), false, now);
+        KeepHoldGlow(attempt.targetGlow, target.get(), false, now);
         if (helper)
             ReleaseDraw(helper.get());
         PresentHelpUpEnd(attempt, false);
@@ -699,6 +728,7 @@ void ResetHelpUps()
               g_oncePerFight ? "once a fight" : "as often as they fall");
     g_unhelped.clear();
     g_downSince.clear();
+    g_glows.Clear();
 }
 
 } // namespace fhu::game
