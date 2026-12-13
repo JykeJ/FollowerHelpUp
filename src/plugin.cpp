@@ -46,6 +46,7 @@ void OnMessage(SKSE::MessagingInterface::Message *message)
     {
         const auto lock = fhu::game::LockState();
         fhu::game::OrphanAllAreas();
+        fhu::game::LetFallenStandBeforeSave();
         fhu::game::OwnFallBeforeSave();
         fhu::game::ForgetGlowsBeforeSave();
         break;

@@ -33,6 +33,10 @@ namespace fhu::game
 // one, plugin.cpp.)
 void EndAllHelpUps(const char *why);
 
+// Before a save: a fallen follower kept down while a helper is by them is
+// let go, so that no save holds the flag; the next step keeps them again.
+void LetFallenStandBeforeSave();
+
 // Forget everything: a game loaded or begun. The handles mean nothing in it.
 void ResetHelpUps();
 

@@ -75,6 +75,9 @@ struct Attempt
     // The gold on each of them while the moment by them adds up (game/Glow.h).
     HoldGlow helperGlow;
     HoldGlow targetGlow;
+    // The fallen follower is kept from standing up by themself while this
+    // helper is by them (KeepDown): the flag is ours, set by this attempt.
+    bool keepsDown = false;
     // Ended in this tick's step; taken off the list once all have stepped.
     bool over = false;
 };
@@ -246,6 +249,42 @@ void RestUntil(std::uint32_t helperId, double until)
 bool RaisedThisFight(std::uint32_t targetId)
 {
     return std::ranges::any_of(g_raised, [targetId](const Raised &r) { return r.targetId == targetId; });
+}
+
+// A fallen follower stands up by themself once the engine has healed them
+// over its mark, with next to no health -- and with a longer hold set in the
+// menu that came before the ring was whole, so the helper's time and the
+// raise's health were lost (seen in play 2026-12-13: three of six). While a
+// helper is by them the engine's recovery is off (the actor's own flag, what
+// a quest's SetNoBleedoutRecovery sets), and on again the moment the attempt
+// ends, however it ends, and before every save: nothing of it is kept. Not
+// the player (game/OwnFall.h has theirs, a defeat mod its own), and not one
+// who carries the flag already: that is someone else's, left as it is.
+std::string NameOrId(RE::Actor *actor, std::uint32_t id);
+void KeepDown(Attempt &attempt, RE::Actor *target, bool keep)
+{
+    if (keep == attempt.keepsDown)
+        return;
+    if (!target || target->IsPlayerRef())
+    {
+        attempt.keepsDown = false;
+        return;
+    }
+    auto &flags = target->GetActorRuntimeData().boolFlags;
+    if (keep)
+    {
+        if (flags.all(RE::Actor::BOOL_FLAGS::kNoBleedoutRecovery))
+            return;
+        flags.set(RE::Actor::BOOL_FLAGS::kNoBleedoutRecovery);
+        attempt.keepsDown = true;
+        log::info("help: {} is kept down while {} is by them", NameAndId(target),
+                  NameOrId(attempt.helper.get().get(), attempt.helperId));
+    }
+    else
+    {
+        flags.reset(RE::Actor::BOOL_FLAGS::kNoBleedoutRecovery);
+        attempt.keepsDown = false;
+    }
 }
 
 // The look of it: one ring over the fallen, filling while anyone holds by
@@ -439,6 +478,7 @@ void EndAlongside(Attempt &attempt, double now)
     const auto helper = attempt.helper.get();
     const auto target = attempt.target.get();
     attempt.over = true;
+    KeepDown(attempt, target.get(), false);
     KeepHoldGlow(attempt.helperGlow, helper.get(), false, now);
     KeepHoldGlow(attempt.targetGlow, target.get(), false, now);
     if (helper)
@@ -500,6 +540,9 @@ bool Step(Attempt &attempt, double now)
     });
     KeepHoldGlow(attempt.helperGlow, helper, glowing, now);
     KeepHoldGlow(attempt.targetGlow, target, glowing || othersHold, now);
+    // By them: they stay down until the ring is whole. Let go before the
+    // raise, which is the engine's to act on, and at any other end.
+    KeepDown(attempt, target, end == HelpUpEnd::None && !attempt.state.walking && seen.targetDown);
     if (end == HelpUpEnd::None)
     {
         // Kept aimed: put back if anything turned it off.
@@ -866,6 +909,7 @@ void EndAllHelpUps(const char *why)
         if (helper)
             ReleaseDraw(helper.get());
         attempt.over = true;
+        KeepDown(attempt, target.get(), false);
         PresentHelpUpEnd(attempt, false);
         Report(attempt, helper.get(), target.get(), HelpUpEnd::Abandoned, now, Paid{});
     }
@@ -884,6 +928,12 @@ void ApplyBalance()
         g_balancePending = true;
         log::info("balance: changed in the menu -- taken once the help up under way ends");
     }
+}
+
+void LetFallenStandBeforeSave()
+{
+    for (Attempt &attempt : g_attempts)
+        KeepDown(attempt, attempt.target.get().get(), false);
 }
 
 void ResetHelpUps()
