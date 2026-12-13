@@ -606,8 +606,28 @@ bool TickHelpUps(double now, const std::vector<RE::Actor *> &followers)
     });
     std::erase_if(g_attempts, [now](Attempt &a) { return Step(a, now); });
     const bool anyoneDown = ChooseAndBegin(now, followers);
+    // The player's own fall (game/OwnFall.h): its wait, and a fight won
+    // while they lay there stands them up as a helper would, unpaid.
     if (player)
-        StepOwnFall(now, BeingHelped(player->GetFormID()), partyFighting);
+    {
+        OwnFallLook look;
+        look.helped = BeingHelped(player->GetFormID());
+        look.partyFighting = partyFighting;
+        look.followerStanding =
+            std::ranges::any_of(followers, [](RE::Actor *a) { return a && a->Is3DLoaded() && !Down(a); });
+        look.threshold = ThresholdOf(player);
+        if (StepOwnFall(now, look) == OwnFallEnd::StandUp)
+        {
+            const Paid paid = RaiseUp(nullptr, player);
+            if (paid.stood)
+                log::info("own fall: stood up -- health {:.0f} -> {:.0f} (stands at {:.0f})", paid.healthBefore,
+                          paid.healthBefore + paid.health, paid.threshold);
+            else
+                log::warn("own fall: given {:.0f} health and STILL DOWN (health {:.0f}, stands at {:.0f}); switching "
+                          "the own fall off in the menu ends the fall",
+                          paid.health, ReadStat(player, RE::ActorValue::kHealth).current, paid.threshold);
+        }
+    }
     return anyoneDown || !g_attempts.empty() || !g_rests.empty() || !g_raised.empty();
 }
 

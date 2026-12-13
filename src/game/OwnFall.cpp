@@ -8,6 +8,7 @@
 #include "game/State.h"
 
 #include <atomic>
+#include <chrono>
 #include <string>
 
 namespace fhu::game
@@ -34,13 +35,18 @@ std::atomic<bool> g_otherDeathMod{false};
 // each load and each click, and off from the start of a load to its end.
 std::atomic<bool> g_switch{false};
 RE::TESQuest *g_brawl{nullptr}; // DGIntimidateQuest, Skyrim.esm 0x47AE6
+RE::TESRace *g_werewolf{nullptr};    // WerewolfBeastRace, Skyrim.esm 0xCDD84
+RE::TESRace *g_vampireLord{nullptr}; // DLC1VampireBeastRace, Dawnguard.esm 0x283A
 
 // The flag is ours: we set it, and take it off again.
 std::atomic<bool> g_owned{false};
 // The wait is over and the player is being let die: the flag stays off.
 std::atomic<bool> g_dying{false};
 std::atomic<bool> g_killedOnce{false};
-double g_killedAt{0.0};
+std::atomic<double> g_killedAt{0.0}; // steady clock
+// The switch was turned off: a player lying down by it dies (the way out of
+// a fall gone wrong, as Last Man Standing's give-up key).
+std::atomic<bool> g_giveUp{false};
 // How often the engine took the flag off on its own while it was ours.
 std::atomic<int> g_engineCleared{0};
 // Taken off for a save: put back on the next frame, said at debug.
@@ -55,21 +61,35 @@ bool SwitchOn()
     return g_switch.load();
 }
 
+double SteadySeconds()
+{
+    return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
 bool Brawling()
 {
     return g_brawl && g_brawl->IsRunning();
+}
+
+RE::PlayerCharacter *Player()
+{
+    return RE::PlayerCharacter::GetSingleton();
+}
+
+// A werewolf or a vampire lord: no bleedout of its own (Last Man Standing
+// and Death Alternative leave them alone too).
+bool Beast()
+{
+    auto *player = Player();
+    const auto *race = player ? player->GetRace() : nullptr;
+    return race && (race == g_werewolf || race == g_vampireLord);
 }
 
 // The flag is wanted whenever the own fall is on, a brawl or not: a brawl
 // keeps the player alive its own way, and the flag only adds to that.
 bool FlagWanted()
 {
-    return OwnFallOn(SwitchOn(), AnyDeathModPresent(), false) && !g_dying.load();
-}
-
-RE::PlayerCharacter *Player()
-{
-    return RE::PlayerCharacter::GetSingleton();
+    return OwnFallOn(SwitchOn(), AnyDeathModPresent(), false, Beast()) && !g_dying.load();
 }
 
 bool FlagSet(RE::PlayerCharacter *player)
@@ -108,6 +128,23 @@ float Health(RE::PlayerCharacter *player)
     return owner ? owner->GetActorValue(RE::ActorValue::kHealth) : 0.0f;
 }
 
+bool EngineDown(RE::PlayerCharacter *player)
+{
+    const auto *state = player->AsActorState();
+    return state && state->IsBleedingOut() && !player->IsDead();
+}
+
+// The flag off and the kill asked for; the pulse makes sure of it.
+void LetDie(RE::PlayerCharacter *player, const char *why)
+{
+    log::info("own fall: {} -- the player dies", why);
+    g_dying = true;
+    TakeFlagOff(why);
+    g_killedOnce = false;
+    g_killedAt = SteadySeconds();
+    player->KillImpl(nullptr, 0.0f, true, false);
+}
+
 } // namespace
 
 void InstallOwnFall()
@@ -119,6 +156,8 @@ void InstallOwnFall()
             if (data->LookupModByName(plugin))
                 found += fmt::format("{}{}", found.empty() ? "" : ", ", plugin);
         g_brawl = data->LookupForm<RE::TESQuest>(0x47AE6, "Skyrim.esm");
+        g_werewolf = data->LookupForm<RE::TESRace>(0xCDD84, "Skyrim.esm");
+        g_vampireLord = data->LookupForm<RE::TESRace>(0x283A, "Dawnguard.esm");
     }
     for (const Dll &dll : kOtherDeathDlls)
         if (REX::W32::GetModuleHandleW(dll.file))
@@ -128,8 +167,10 @@ void InstallOwnFall()
         log::info("own fall: off for good -- a death-alternative mod is installed{}{}",
                   found.empty() ? "" : ": ", found);
     else
-        log::info("own fall: can be switched on in the menu (no death-alternative mod installed); brawl quest {}",
-                  g_brawl ? "found" : "NOT found");
+        log::info("own fall: can be switched on in the menu (no death-alternative mod installed); brawl quest {}, "
+                  "werewolf race {}, vampire lord race {}",
+                  g_brawl ? "found" : "NOT found", g_werewolf ? "found" : "NOT found",
+                  g_vampireLord ? "found" : "NOT found");
 }
 
 bool AnyDeathModPresent() noexcept
@@ -139,14 +180,13 @@ bool AnyDeathModPresent() noexcept
 
 bool OwnFallActive()
 {
-    return OwnFallOn(SwitchOn(), AnyDeathModPresent(), Brawling());
+    return OwnFallOn(SwitchOn(), AnyDeathModPresent(), Brawling(), Beast());
 }
 
 bool PlayerDownByOwnFall()
 {
     auto *player = Player();
-    const auto *state = player ? player->AsActorState() : nullptr;
-    return state && OwnFallActive() && !player->IsDead() && state->IsBleedingOut();
+    return player && OwnFallActive() && EngineDown(player);
 }
 
 void KeepOwnFallFlag()
@@ -154,6 +194,16 @@ void KeepOwnFallFlag()
     auto *player = Player();
     if (!player)
         return;
+    // Unticked while lying there by it: the fall ends the way a lost one does.
+    if (g_giveUp.exchange(false) && g_owned.load() && EngineDown(player))
+        LetDie(player, "the own fall was switched off while down");
+    // Asked to die a second ago and still alive: the hard way, once.
+    if (g_dying.load() && !player->IsDead() && !g_killedOnce.load() && SteadySeconds() - g_killedAt.load() >= 1.0)
+    {
+        g_killedOnce = true;
+        log::warn("own fall: still alive 1 s after the kill (life state {}) -- killing outright", LifeState(player));
+        player->KillImmediate();
+    }
     if (!FlagWanted())
     {
         TakeFlagOff(g_dying.load() ? "letting the player die" : "the own fall is off");
@@ -176,24 +226,25 @@ void KeepOwnFallFlag()
     g_owned = true;
 }
 
-void StepOwnFall(double now, bool helped, bool partyFighting)
+OwnFallEnd StepOwnFall(double now, const OwnFallLook &look)
 {
     auto *player = Player();
     if (!player)
-        return;
+        return OwnFallEnd::None;
     const bool down = PlayerDownByOwnFall();
     // In the engine's bleedout with the switch on, and yet not ours: say why, once.
     static bool saidNotOurs = false;
-    const auto *state = player->AsActorState();
-    const bool engineDown = state && state->IsBleedingOut() && !player->IsDead();
+    const bool engineDown = EngineDown(player);
     if (engineDown && SwitchOn() && !down && !saidNotOurs)
         log::info("own fall: the player is in bleedout but not by the own fall -- brawl quest running {}, "
-                  "death-alternative mod {}",
-                  Brawling(), AnyDeathModPresent());
+                  "beast form {}, death-alternative mod {}",
+                  Brawling(), Beast(), AnyDeathModPresent());
     saidNotOurs = engineDown && !down;
     if (down && !g_wasDown)
-        log::info("own fall: the player is down (health {:.0f}, life state {}, in combat {}, party fighting {})",
-                  Health(player), LifeState(player), player->IsInCombat(), partyFighting);
+        log::info("own fall: the player is down (health {:.0f}, stands at {:.0f}, life state {}, in combat {}, party "
+                  "fighting {}, a follower standing {})",
+                  Health(player), look.threshold, LifeState(player), player->IsInCombat(), look.partyFighting,
+                  look.followerStanding);
     if (!down && g_wasDown)
     {
         log::info("own fall: the player is {} after {:.1f} s (health {:.0f}, life state {})",
@@ -205,29 +256,25 @@ void StepOwnFall(double now, bool helped, bool partyFighting)
     if (down && now - g_lastSaid >= 2.0)
     {
         g_lastSaid = now;
-        log::info("own fall: down {:.1f} s -- health {:.0f}, life state {}, essential {}, in combat {}, party "
-                  "fighting {}, helper {}, flag taken off by the engine {} time(s)",
-                  g_wait.Since(now), Health(player), LifeState(player), FlagSet(player), player->IsInCombat(),
-                  partyFighting, helped, g_engineCleared.load());
+        log::info("own fall: down {:.1f} s -- health {:.0f} (stands at {:.0f}), life state {}, essential {}, in "
+                  "combat {}, party fighting {}, a follower standing {}, helper {}, flag taken off by the engine {} "
+                  "time(s)",
+                  g_wait.Since(now), Health(player), look.threshold, LifeState(player), FlagSet(player),
+                  player->IsInCombat(), look.partyFighting, look.followerStanding, look.helped,
+                  g_engineCleared.load());
     }
     g_wasDown = down;
 
-    if (g_wait.Step(down, helped, now) == OwnFallEnd::Die)
-    {
-        log::info("own fall: nobody came in {:.0f} s -- the player dies", kOwnFallWaitSeconds);
-        g_dying = true;
-        TakeFlagOff("letting the player die");
-        player->KillImpl(nullptr, 0.0f, true, false);
-        g_killedOnce = false;
-        g_killedAt = now;
-    }
-    // Still alive a second later: the hard way, once.
-    if (g_dying.load() && !player->IsDead() && !g_killedOnce.load() && now - g_killedAt >= 1.0)
-    {
-        g_killedOnce = true;
-        log::warn("own fall: still alive 1 s after the kill (life state {}) -- killing outright", LifeState(player));
-        player->KillImmediate();
-    }
+    const OwnFallEnd end = g_wait.Step(
+        {.down = down, .helped = look.helped, .partyFighting = look.partyFighting,
+         .followerStanding = look.followerStanding},
+        now);
+    if (end == OwnFallEnd::Die)
+        LetDie(player, g_wait.Since(now) >= kOwnFallMaxSeconds ? "down for the longest a fall may last"
+                                                               : "nobody came in time");
+    else if (end == OwnFallEnd::StandUp)
+        log::info("own fall: the fight is won and over -- the player stands up");
+    return end;
 }
 
 void OwnFallBeforeSave()
@@ -242,6 +289,7 @@ void OwnFallBeforeSave()
 void OwnFallBeforeLoad()
 {
     g_switch = false;
+    g_giveUp = false;
     TakeFlagOff("a load");
     g_saved = false;
     g_dying = false;
@@ -253,6 +301,8 @@ void OwnFallBeforeLoad()
 void SetOwnFallSwitch(bool on)
 {
     g_switch = on && CurrentSettings().enabled;
+    if (!g_switch.load())
+        g_giveUp = true;
     log::info("own fall: switch {}, brawl quest running {}", g_switch.load() ? "on" : "off", Brawling());
 }
 

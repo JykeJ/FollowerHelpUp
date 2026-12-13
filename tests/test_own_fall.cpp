@@ -1,5 +1,5 @@
 // The player's own fall, for those with no death-alternative mod
-// (core/OwnFall.h): when it is on at all, and when the wait for a helper
+// (core/OwnFall.h): when it is on at all, and how the wait for a helper
 // ends. No Skyrim.
 
 #include "core/OwnFall.h"
@@ -8,51 +8,115 @@
 
 using namespace fhu;
 
-TEST_CASE("the own fall is on only when asked for, with no defeat mod and outside a brawl", "[ownfall]")
+namespace
 {
-    REQUIRE(OwnFallOn(/*switchOn*/ true, /*defeatMod*/ false, /*brawl*/ false));
-    REQUIRE_FALSE(OwnFallOn(false, false, false));
-    // Another mod decides what a fall is: two writers of one flag fight.
-    REQUIRE_FALSE(OwnFallOn(true, true, false));
-    // A vanilla brawl puts the player down itself, and that is not a death.
-    REQUIRE_FALSE(OwnFallOn(true, false, true));
+
+// Down, nobody helping, the fight going on, a follower still standing.
+OwnFallSeen Fighting(bool helped = false)
+{
+    return {.down = true, .helped = helped, .partyFighting = true, .followerStanding = true};
 }
 
-TEST_CASE("nobody came in time: the player dies; a raise or a stand-up starts the wait over", "[ownfall]")
+OwnFallSeen Calm(bool followerStanding = true)
+{
+    return {.down = true, .helped = false, .partyFighting = false, .followerStanding = followerStanding};
+}
+
+constexpr OwnFallSeen kUp{};
+
+} // namespace
+
+TEST_CASE("the own fall is on only when asked for, with no defeat mod, outside a brawl and a beast form", "[ownfall]")
+{
+    REQUIRE(OwnFallOn(/*switchOn*/ true, /*defeatMod*/ false, /*brawl*/ false, /*beast*/ false));
+    REQUIRE_FALSE(OwnFallOn(false, false, false, false));
+    // Another mod decides what a fall is: two writers of one flag fight.
+    REQUIRE_FALSE(OwnFallOn(true, true, false, false));
+    // A vanilla brawl puts the player down itself, and that is not a death.
+    REQUIRE_FALSE(OwnFallOn(true, false, true, false));
+    // A werewolf or a vampire lord has no bleedout of its own.
+    REQUIRE_FALSE(OwnFallOn(true, false, false, true));
+}
+
+TEST_CASE("nobody came in time while the fight goes on: the player dies; a stand-up starts the wait over", "[ownfall]")
 {
     OwnFallWait wait;
-    REQUIRE(wait.Step(/*down*/ true, /*helped*/ false, 100.0) == OwnFallEnd::None);
-    REQUIRE(wait.Step(true, false, 100.0 + kOwnFallWaitSeconds - 0.5) == OwnFallEnd::None);
-    REQUIRE(wait.Step(true, false, 100.0 + kOwnFallWaitSeconds) == OwnFallEnd::Die);
+    REQUIRE(wait.Step(Fighting(), 100.0) == OwnFallEnd::None);
+    REQUIRE(wait.Step(Fighting(), 100.0 + kOwnFallWaitSeconds - 0.5) == OwnFallEnd::None);
+    REQUIRE(wait.Step(Fighting(), 100.0 + kOwnFallWaitSeconds) == OwnFallEnd::Die);
 
-    // Up again: the next fall waits the whole time afresh.
     OwnFallWait fresh;
-    REQUIRE(fresh.Step(true, false, 0.0) == OwnFallEnd::None);
-    REQUIRE(fresh.Step(false, false, 5.0) == OwnFallEnd::None);
-    REQUIRE(fresh.Step(true, false, 10.0) == OwnFallEnd::None);
-    REQUIRE(fresh.Step(true, false, 10.0 + kOwnFallWaitSeconds - 0.5) == OwnFallEnd::None);
+    REQUIRE(fresh.Step(Fighting(), 0.0) == OwnFallEnd::None);
+    REQUIRE(fresh.Step(kUp, 5.0) == OwnFallEnd::None);
+    REQUIRE(fresh.Step(Fighting(), 10.0) == OwnFallEnd::None);
+    REQUIRE(fresh.Step(Fighting(), 10.0 + kOwnFallWaitSeconds - 0.5) == OwnFallEnd::None);
 }
 
 TEST_CASE("a helper on the way or by them holds the end off until they give up", "[ownfall]")
 {
     OwnFallWait wait;
-    REQUIRE(wait.Step(true, false, 0.0) == OwnFallEnd::None);
-    REQUIRE(wait.Step(true, true, kOwnFallWaitSeconds + 3.0) == OwnFallEnd::None);
-    // The helper gave up (too hurt, knocked away for good): the wait is long over.
-    REQUIRE(wait.Step(true, false, kOwnFallWaitSeconds + 4.0) == OwnFallEnd::Die);
+    REQUIRE(wait.Step(Fighting(), 0.0) == OwnFallEnd::None);
+    REQUIRE(wait.Step(Fighting(true), kOwnFallWaitSeconds + 3.0) == OwnFallEnd::None);
+    REQUIRE(wait.Step(Fighting(), kOwnFallWaitSeconds + 4.0) == OwnFallEnd::Die);
 }
 
-TEST_CASE("a death is said once; the wait only counts while the player lies there", "[ownfall]")
+TEST_CASE("however many helpers come and go, the player lies there no longer than the cap", "[ownfall]")
 {
     OwnFallWait wait;
-    REQUIRE(wait.Step(true, false, 0.0) == OwnFallEnd::None);
-    REQUIRE(wait.Step(true, false, kOwnFallWaitSeconds) == OwnFallEnd::Die);
-    REQUIRE(wait.Step(true, false, kOwnFallWaitSeconds + 0.5) == OwnFallEnd::None);
+    REQUIRE(wait.Step(Fighting(true), 0.0) == OwnFallEnd::None);
+    REQUIRE(wait.Step(Fighting(true), kOwnFallMaxSeconds - 0.5) == OwnFallEnd::None);
+    REQUIRE(wait.Step(Fighting(true), kOwnFallMaxSeconds) == OwnFallEnd::Die);
+}
 
-    // Forgotten on a load: a player loaded lying down waits from the load.
+TEST_CASE("the fight won while the player lies there: they stand up once it has stayed over a moment", "[ownfall]")
+{
+    OwnFallWait wait;
+    REQUIRE(wait.Step(Fighting(), 0.0) == OwnFallEnd::None);
+    REQUIRE(wait.Step(Calm(), 5.0) == OwnFallEnd::None);
+    // Combat blinks off and on: the calm starts over.
+    REQUIRE(wait.Step(Fighting(), 6.0) == OwnFallEnd::None);
+    REQUIRE(wait.Step(Calm(), 7.0) == OwnFallEnd::None);
+    REQUIRE(wait.Step(Calm(), 7.0 + kOwnFallCalmSeconds - 0.5) == OwnFallEnd::None);
+    REQUIRE(wait.Step(Calm(), 7.0 + kOwnFallCalmSeconds) == OwnFallEnd::StandUp);
+    // Said once: what comes after is the game's.
+    REQUIRE(wait.Step(Calm(), 7.0 + kOwnFallCalmSeconds + 0.5) == OwnFallEnd::None);
+}
+
+TEST_CASE("a calm that is about to stand them up holds the death off", "[ownfall]")
+{
+    OwnFallWait wait;
+    REQUIRE(wait.Step(Fighting(), 0.0) == OwnFallEnd::None);
+    REQUIRE(wait.Step(Calm(), kOwnFallWaitSeconds - 1.0) == OwnFallEnd::None);
+    REQUIRE(wait.Step(Calm(), kOwnFallWaitSeconds) == OwnFallEnd::None);
+    REQUIRE(wait.Step(Calm(), kOwnFallWaitSeconds - 1.0 + kOwnFallCalmSeconds) == OwnFallEnd::StandUp);
+}
+
+TEST_CASE("no stand-up without a follower on their feet, or without a fight at all", "[ownfall]")
+{
+    // Everyone down and the enemies gone: nobody won, the wait runs out.
+    OwnFallWait alone;
+    REQUIRE(alone.Step(Fighting(), 0.0) == OwnFallEnd::None);
+    REQUIRE(alone.Step(Calm(false), 1.0) == OwnFallEnd::None);
+    REQUIRE(alone.Step(Calm(false), 1.0 + kOwnFallCalmSeconds) == OwnFallEnd::None);
+    REQUIRE(alone.Step(Calm(false), kOwnFallWaitSeconds) == OwnFallEnd::Die);
+
+    // Down with no fight in it (a fall, a trap, drowning): it stays deadly.
+    OwnFallWait trap;
+    REQUIRE(trap.Step(Calm(), 0.0) == OwnFallEnd::None);
+    REQUIRE(trap.Step(Calm(), kOwnFallCalmSeconds + 1.0) == OwnFallEnd::None);
+    REQUIRE(trap.Step(Calm(), kOwnFallWaitSeconds) == OwnFallEnd::Die);
+}
+
+TEST_CASE("an end is said once; a load forgets the fall", "[ownfall]")
+{
+    OwnFallWait wait;
+    REQUIRE(wait.Step(Fighting(), 0.0) == OwnFallEnd::None);
+    REQUIRE(wait.Step(Fighting(), kOwnFallWaitSeconds) == OwnFallEnd::Die);
+    REQUIRE(wait.Step(Fighting(), kOwnFallWaitSeconds + 0.5) == OwnFallEnd::None);
+
     OwnFallWait loaded;
-    REQUIRE(loaded.Step(true, false, 0.0) == OwnFallEnd::None);
+    REQUIRE(loaded.Step(Fighting(), 0.0) == OwnFallEnd::None);
     loaded.Forget();
-    REQUIRE(loaded.Step(true, false, kOwnFallWaitSeconds) == OwnFallEnd::None);
+    REQUIRE(loaded.Step(Fighting(), kOwnFallWaitSeconds) == OwnFallEnd::None);
     REQUIRE(loaded.Since(kOwnFallWaitSeconds + 1.0) == 1.0);
 }

@@ -1,35 +1,52 @@
 #pragma once
 // The player's own fall, for a game with no death-alternative mod: the
 // player goes down into the engine's bleedout as a follower does, followers
-// help them up as they help each other, and if nobody comes in time the
-// player dies after all. This is the rule of it; the flag that keeps the
-// player alive is the game side's (game/OwnFall.h). No Skyrim.
+// help them up as they help each other, a fight won while they lie there
+// stands them up, and if nobody comes in time the player dies after all.
+// This is the rule of it; the flag that keeps the player alive is the game
+// side's (game/OwnFall.h). No Skyrim.
 
 namespace fhu
 {
 
 // Whether the own fall is on: the menu's switch, no death-alternative mod
 // in the load order (any it knows, supported or not: two writers of one flag
-// fight), and no vanilla brawl running (a brawl puts the player down itself).
-[[nodiscard]] bool OwnFallOn(bool switchOn, bool defeatMod, bool brawl) noexcept;
+// fight), no vanilla brawl running (a brawl puts the player down itself),
+// and not in a beast form (a werewolf or a vampire lord has no bleedout).
+[[nodiscard]] bool OwnFallOn(bool switchOn, bool defeatMod, bool brawl, bool beast) noexcept;
 
 // How long the player may lie there with no helper on the way or by them
 // before they die after all. A follower runs over and stands by them for 3 s
 // in a usual fall; this leaves room for one who must come from afar.
 inline constexpr double kOwnFallWaitSeconds = 20.0;
+// However many helpers come and go, never longer than this (Last Man
+// Standing caps its hold the same way).
+inline constexpr double kOwnFallMaxSeconds = 90.0;
+// The fight over for this long, a follower standing: won, and the player
+// stands up. Combat blinks off and on; Last Man Standing asks twice too.
+inline constexpr double kOwnFallCalmSeconds = 3.0;
+
+// What one look sees.
+struct OwnFallSeen
+{
+    bool down{false};             // the player lies in bleedout by the own fall
+    bool helped{false};           // a helper is on the way or by them
+    bool partyFighting{false};    // the player or a follower is in combat
+    bool followerStanding{false}; // a follower nearby is on their feet
+};
 
 enum class OwnFallEnd
 {
     None,
-    Die, // the wait is over and nobody is helping: once per fall
+    Die,     // nobody came in time, or the cap: once per fall
+    StandUp, // the fight was won while they lay there: once per fall
 };
 
 class OwnFallWait
 {
   public:
-    // Each look: whether the player is down now, whether a helper is on the
-    // way or by them, and the mod's clock.
-    [[nodiscard]] OwnFallEnd Step(bool down, bool helped, double now) noexcept;
+    // Each look, by the mod's clock.
+    [[nodiscard]] OwnFallEnd Step(const OwnFallSeen &seen, double now) noexcept;
 
     // How long the player has lain there, by `now`; 0 when not down.
     [[nodiscard]] double Since(double now) const noexcept;
@@ -39,6 +56,8 @@ class OwnFallWait
 
   private:
     double downSince_{-1.0};
+    double calmSince_{-1.0};
+    bool fought_{false}; // a fight went on at some point of this fall
     bool ended_{false};
 };
 

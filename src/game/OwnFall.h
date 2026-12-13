@@ -12,6 +12,8 @@
 // out afresh now and then; it is put back each frame while the fall is on.
 // A first version: what the engine does with it is logged, to be checked in play.
 
+#include "core/OwnFall.h"
+
 namespace fhu::game
 {
 
@@ -34,10 +36,19 @@ void InstallOwnFall();
 // on, or taken off, as the own fall is on or off. Game thread.
 void KeepOwnFallFlag();
 
+// What a look sees around the player, for the wait.
+struct OwnFallLook
+{
+    bool helped{false};           // a helper is on the way to the player or by them
+    bool partyFighting{false};    // the player or a follower is in combat
+    bool followerStanding{false}; // a follower nearby is on their feet
+    float threshold{0.0f};        // the health at which the engine stands them up, for the log
+};
+
 // Each look while anyone is down: the wait for a helper, and the end of it.
-// `helped`: a helper is on the way to the player or by them;
-// `partyFighting`: the player or a follower is in combat, for the log. Game thread.
-void StepOwnFall(double now, bool helped, bool partyFighting);
+// A death is done here; a stand-up is returned, for the caller to raise the
+// player as a helper would (with no helper to pay for it). Game thread.
+[[nodiscard]] OwnFallEnd StepOwnFall(double now, const OwnFallLook &look);
 
 // Before a save: the flag off, so the save never carries it.
 void OwnFallBeforeSave();
@@ -46,6 +57,7 @@ void OwnFallBeforeSave();
 void OwnFallBeforeLoad();
 
 // The menu's switch was clicked (saved in core/Distances.h by the menu).
+// Switched off while the player lies there by it: they die, on the next frame.
 void SetOwnFallSwitch(bool on);
 
 // After a load or a new game, with the save's records read and the state
