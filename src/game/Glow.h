@@ -53,11 +53,13 @@ void FlashGlow(RE::Actor *actor, Glow glow, bool always = false, float seconds =
 struct HoldGlow
 {
     double startedAt{-1.0}; // when it was last put on; -1 while it is not
+    bool seen{false};       // found among the game's effects once put on
+    bool lost{false};       // put on and never found: no more for this help up
 };
 void KeepHoldGlow(HoldGlow &glow, RE::Actor *actor, bool on, double now);
 
 // TEST BUILD: each tick -- a gold that outlives its lifetime is ended, and said.
-void TickGlows();
+void TickGlows(double now);
 
 // From the menu's thread: the glow, played on every follower nearby, to see it.
 void PreviewGlow(Glow glow);

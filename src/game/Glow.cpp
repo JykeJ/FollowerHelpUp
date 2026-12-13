@@ -17,7 +17,7 @@ constexpr float kGlowSeconds = 1.5f;
 constexpr float kPreviewSeconds = 5.0f;
 // The gold of a help up: put on for this long, and normally let fade long
 // before -- the length is only there so that one lost track of ends itself.
-constexpr float kHoldSeconds = 30.0f;
+constexpr float kHoldSeconds = 8.0f;
 // How long the gold takes to come on and to fade.
 constexpr float kHoldFadeIn = 0.4f;
 constexpr float kHoldFadeOut = 0.6f;
@@ -106,6 +106,17 @@ struct Made
     RE::TESEffectShader *from = nullptr;
 };
 std::array<Made, 4> g_made{}; // by Recolour
+
+// TEST BUILD: whose gold was let go, and when, by the mod's own clock: a
+// moment later any of it still on is ended, and said -- in case the cut
+// lifetime is not obeyed.
+struct LetGo
+{
+    RE::ActorHandle actor;
+    double at = 0.0;
+};
+std::vector<LetGo> g_letGo;
+constexpr double kLetGoCheck = 2.0;
 
 RE::TESEffectShader *MakeCopy(RE::TESEffectShader *from, Recolour recolour)
 {
@@ -257,44 +268,77 @@ void KeepHoldGlow(HoldGlow &glow, RE::Actor *actor, bool on, double now)
     {
         // Let fade: what is left of it is cut to the fade, which the shader
         // plays out to its end.
+        int cut = 0;
         ForEachGoldOn(actor, [&](RE::ShaderReferenceEffect &effect) {
             if (!Lasting(effect))
                 return;
             log::info("glow: gold on {} let go at age {:.2f} s (lifetime {:.2f} -> {:.2f})", NameAndId(actor),
                       effect.age, effect.lifetime, effect.age + kHoldFadeOut);
             effect.lifetime = effect.age + kHoldFadeOut;
+            ++cut;
         });
+        if (glow.startedAt >= 0.0 && cut == 0 && actor)
+            log::warn("glow: gold on {} to let go, and none of it found among the game's effects", NameAndId(actor));
+        if (cut != 0 && actor)
+            g_letGo.push_back({actor->GetHandle(), now});
         glow.startedAt = -1.0;
         return;
     }
-    bool lasting = false;
-    ForEachGoldOn(actor, [&](RE::ShaderReferenceEffect &effect) { lasting = lasting || Lasting(effect); });
-    // Started a moment ago and not seen yet: it may still be on its way.
-    if (lasting || (glow.startedAt >= 0.0 && now - glow.startedAt < 1.0))
+    if (glow.lost)
         return;
+    int lasting = 0;
+    ForEachGoldOn(actor, [&](RE::ShaderReferenceEffect &effect) { lasting += Lasting(effect) ? 1 : 0; });
+    if (lasting > 1)
+        log::warn("glow: {} golds on {} at once", lasting, NameAndId(actor));
+    if (lasting != 0)
+        glow.seen = true;
+    // Started a moment ago and not seen yet: it may still be on its way.
+    if (lasting != 0 || (glow.startedAt >= 0.0 && now - glow.startedAt < 1.0))
+        return;
+    // Started over a second ago and never found: the lookup does not work.
+    // No more for this help up -- each would stack on the last, for its whole length.
+    if (glow.startedAt >= 0.0 && !glow.seen)
+    {
+        log::warn("glow: gold put on {} is not found among the game's effects -- no more gold for this help up",
+                  NameAndId(actor));
+        glow.lost = true;
+        return;
+    }
     const GlowShader *chosen = Chosen(Glow::Lifting);
     auto *shader = chosen ? ShaderFor(*chosen) : nullptr;
     if (!shader)
         return;
     actor->ApplyEffectShader(shader, kHoldSeconds);
-    log::info("glow: gold on {}{}", NameAndId(actor), glow.startedAt >= 0.0 ? " again (the last one ended)" : "");
+    int found = 0;
+    ForEachGoldOn(actor, [&](RE::ShaderReferenceEffect &effect) { found += Lasting(effect) ? 1 : 0; });
+    log::info("glow: gold on {}{}; found among the game's effects: {}", NameAndId(actor),
+              glow.startedAt >= 0.0 ? " again (the last one ended)" : "", found);
     glow.startedAt = now;
+    glow.seen = found != 0;
 }
 
-void TickGlows()
+void TickGlows(double now)
 {
-    auto *lists = RE::ProcessLists::GetSingleton();
-    auto *gold = g_made[static_cast<std::size_t>(Recolour::Gold)].shader;
-    if (!lists || !gold)
-        return;
-    lists->ForEachShaderEffect([&](RE::ShaderReferenceEffect *effect) {
-        if (effect && effect->effectData == gold && !effect->finished && effect->age > effect->lifetime + 1.0f)
-        {
-            log::warn("glow: gold at age {:.2f} is still on past its lifetime {:.2f} -- not obeyed; ended",
-                      effect->age, effect->lifetime);
-            effect->finished = true;
-        }
-        return RE::BSContainer::ForEachResult::kContinue;
+    std::erase_if(g_letGo, [now](const LetGo &l) {
+        if (now - l.at < kLetGoCheck)
+            return false;
+        const auto actor = l.actor.get();
+        int stuck = 0;
+        ForEachGoldOn(actor.get(), [&](RE::ShaderReferenceEffect &effect) {
+            // Not one put on since (that one is lasting), and not ended.
+            if (!effect.finished && !Lasting(effect))
+            {
+                effect.finished = true;
+                ++stuck;
+            }
+        });
+        if (stuck != 0)
+            log::warn("glow: {} gold(s) on {} still on {:.1f} s after let go -- the cut lifetime is not obeyed; ended",
+                      stuck, actor ? NameAndId(actor.get()) : std::string{"?"}, now - l.at);
+        else
+            log::info("glow: gold on {} let go {:.1f} s ago is gone", actor ? NameAndId(actor.get()) : std::string{"?"},
+                      now - l.at);
+        return true;
     });
 }
 
