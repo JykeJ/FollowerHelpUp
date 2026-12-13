@@ -267,6 +267,9 @@ Paid RaiseUp(RE::Actor *helper, RE::Actor *target)
         const bool shadow = target->IsPlayerRef() && ShadowOfSkyrimHolds(); // before health changes it
         paid.health = RaiseAmount(health.current, health.max, paid.threshold, g_style.raiseHealth);
         paid.daymoylLifted = LiftDaymoylHold(target);
+        // The own fall holds the player down; the raise is ours to give.
+        if (target->IsPlayerRef())
+            ReleaseOwnFallHold();
         if (auto *owner = target->AsActorValueOwner(); owner && paid.health > 0.0f)
             owner->RestoreActorValue(RE::ActorValue::kHealth, paid.health);
         if (AcheronDefeated(target))

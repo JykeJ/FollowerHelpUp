@@ -50,6 +50,10 @@ struct OwnFallLook
 // player as a helper would (with no helper to pay for it). Game thread.
 [[nodiscard]] OwnFallEnd StepOwnFall(double now, const OwnFallLook &look);
 
+// Just before a raise of the player by the own fall's path (a helper, or the
+// fight won): the hold off, so that the health given stands them up at once.
+void ReleaseOwnFallHold();
+
 // Before a save: the flag off, so the save never carries it.
 void OwnFallBeforeSave();
 

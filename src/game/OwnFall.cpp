@@ -52,6 +52,21 @@ std::atomic<int> g_engineCleared{0};
 // Taken off for a save: put back on the next frame, said at debug.
 std::atomic<bool> g_saved{false};
 
+// The hold while the player lies there by the own fall: the actor's
+// no-recovery flag, without which the engine stands a player left alone
+// up with full health in about two seconds (own-fall-3, 2026-12-13; Price
+// of Defeat sets it every frame for the same reason), and saving switched
+// off (Shadow of Skyrim and Death Alternative do the same). Each ours only
+// if we set it.
+std::atomic<bool> g_holding{false};
+std::atomic<bool> g_blockingSaves{false};
+std::atomic<int> g_holdLost{0};
+// The health at which the engine stands the player up, from the last look:
+// healed to it by anything but us (a spell, a potion), the hold lets go.
+std::atomic<float> g_standsAt{1.0e9f};
+// Let go for a heal this fall: not held again until they are up.
+std::atomic<bool> g_healed{false};
+
 OwnFallWait g_wait;
 bool g_wasDown{false};
 double g_lastSaid{-100.0};
@@ -174,11 +189,81 @@ bool EngineDown(RE::PlayerCharacter *player)
     return state && state->IsBleedingOut() && !player->IsDead();
 }
 
+auto &BoolFlags(RE::PlayerCharacter *player)
+{
+    return player->GetActorRuntimeData().boolFlags;
+}
+
+auto &CharGenFlags(RE::PlayerCharacter *player)
+{
+    return player->GetGameStatsData().byCharGenFlag;
+}
+
+// The hold off, what of it is ours.
+void LetGo(RE::PlayerCharacter *player, const char *why)
+{
+    if (!player)
+        return;
+    const bool held = g_holding.exchange(false);
+    if (held)
+        BoolFlags(player).reset(RE::Actor::BOOL_FLAGS::kNoBleedoutRecovery);
+    const bool blocked = g_blockingSaves.exchange(false);
+    if (blocked)
+        CharGenFlags(player).reset(RE::PlayerCharacter::ByCharGenFlag::kDisableSaving);
+    if (held || blocked)
+        log::info("own fall: hold off and saving allowed again ({})", why);
+}
+
+// While down by the own fall: held there and no saving; otherwise let go.
+void KeepHold(RE::PlayerCharacter *player, bool down)
+{
+    if (!down)
+    {
+        g_healed = false;
+        g_standsAt = 1.0e9f;
+        LetGo(player, "not down by the own fall");
+        return;
+    }
+    if (g_healed.load())
+        return;
+    if (g_holding.load() && Health(player) >= g_standsAt.load())
+    {
+        // Healed past the mark by something of the game's (a spell): let
+        // the engine stand them up, as it does a follower.
+        log::info("own fall: healed to {:.0f} (stands at {:.0f}) -- the engine may stand them up", Health(player),
+                  g_standsAt.load());
+        g_healed = true;
+        LetGo(player, "healed");
+        return;
+    }
+    auto &flags = BoolFlags(player);
+    if (!flags.all(RE::Actor::BOOL_FLAGS::kNoBleedoutRecovery))
+    {
+        if (g_holding.load())
+        {
+            const int times = ++g_holdLost;
+            if (times <= 3 || times % 50 == 0)
+                log::warn("own fall: the no-recovery flag was taken off (time {}); put back", times);
+        }
+        else
+            log::info("own fall: holding the player down (no recovery, no saving)");
+        flags.set(RE::Actor::BOOL_FLAGS::kNoBleedoutRecovery);
+        g_holding = true;
+    }
+    auto &chargen = CharGenFlags(player);
+    if (!g_blockingSaves.load() && !chargen.all(RE::PlayerCharacter::ByCharGenFlag::kDisableSaving))
+    {
+        chargen.set(RE::PlayerCharacter::ByCharGenFlag::kDisableSaving);
+        g_blockingSaves = true;
+    }
+}
+
 // The flag off and the kill asked for; the pulse makes sure of it.
 void LetDie(RE::PlayerCharacter *player, const char *why)
 {
     log::info("own fall: {} -- the player dies", why);
     g_dying = true;
+    LetGo(player, why);
     TakeFlagOff(why);
     g_killedOnce = false;
     g_killedAt = SteadySeconds();
@@ -244,6 +329,7 @@ void KeepOwnFallFlag()
         log::warn("own fall: still alive 1 s after the kill (life state {}) -- killing outright", LifeState(player));
         player->KillImmediate();
     }
+    KeepHold(player, PlayerDownByOwnFall() && !g_dying.load());
     if (!FlagWanted())
     {
         TakeFlagOff(g_dying.load() ? "letting the player die" : "the own fall is off");
@@ -281,6 +367,8 @@ OwnFallEnd StepOwnFall(double now, const OwnFallLook &look)
     if (!player)
         return OwnFallEnd::None;
     const bool down = PlayerDownByOwnFall();
+    if (down)
+        g_standsAt = look.threshold;
     // In the engine's bleedout with the switch on, and yet not ours: say why, once.
     static bool saidNotOurs = false;
     const bool engineDown = EngineDown(player);
@@ -335,10 +423,19 @@ void OwnFallBeforeSave()
     }
 }
 
+void ReleaseOwnFallHold()
+{
+    LetGo(Player(), "raised");
+}
+
 void OwnFallBeforeLoad()
 {
     g_switch = false;
     g_giveUp = false;
+    LetGo(Player(), "a load");
+    g_standsAt = 1.0e9f;
+    g_healed = false;
+    g_holdLost = 0;
     TakeFlagOff("a load");
     g_saved = false;
     g_dying = false;
