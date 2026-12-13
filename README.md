@@ -84,7 +84,7 @@ dying*, off unless you switch it on. A killing blow then puts you down instead:
 - a follower can help you up, as they help each other (the ring, 3 s, 30% of your health);
 - a healing spell on you stands you up as well;
 - once your followers win the fight, you stand up by yourself;
-- if nobody comes within **20 s**, you die; if every follower in the fight goes down too, you
+- if nobody comes within **20 s** (the Balance page's *Fallen: wait for a helper*), you die; if every follower in the fight goes down too, you
   die a moment later (2 s), as nobody is left to come. Whatever happens, after 90 s down you die.
 
 While you are down the game cannot be saved. It is off on its own in a brawl and in beast
@@ -118,8 +118,10 @@ How far a follower runs to help, in game units, 0 to 3072 (1536, the default, is
 
 ## Balance
 
-The numbers of a raise are in `SKSE\Plugins\FollowerHelpUp.ini`, section `[Balance]`. The
-file is read again each time a save is loaded, so the game need not be restarted.
+The numbers of a raise are on the page **Follower Help Up / Balance** of the menu: a slider
+for each, taken at once (a help up already under way finishes on the numbers it began with)
+and kept for every save in `SKSE\Plugins\FollowerHelpUp.ini`, section `[Balance]`. The file
+can be edited by hand as well; it is read again each time a save is loaded.
 
 | Key | Default | Range | What it is |
 |---|---|---|---|
@@ -130,6 +132,7 @@ file is read again each time a save is loaded, so the game need not be restarted
 | `RetreatHealthPercent` | 25 | 0 to 90 | the helper lets go under this much health |
 | `RestSeconds` | 5 | 0 to 30 | pause after an attempt given up |
 | `OncePerFight` | true | true, false | each follower is helped up once a fight |
+| `FallWaitSeconds` | 20 | 5 to 60 | with *Fall instead of dying*: how long you wait for a helper |
 
 A number outside its range is brought to the nearest end of it, and the log says so. The
 log's `balance:` line shows the numbers in use.

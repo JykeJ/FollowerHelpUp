@@ -444,7 +444,8 @@ OwnFallEnd StepOwnFall(double now, const OwnFallLook &look)
 
     const OwnFallEnd end = g_wait.Step(
         {.down = down, .helped = look.helped, .partyFighting = look.partyFighting,
-         .followerStanding = look.followerStanding, .partyDown = look.partyDown},
+         .followerStanding = look.followerStanding, .partyDown = look.partyDown,
+         .waitSeconds = look.waitSeconds},
         now);
     if (end == OwnFallEnd::Die)
         LetDie(player, g_wait.Death() == OwnFallDeath::Cap         ? "down for the longest a fall may last"

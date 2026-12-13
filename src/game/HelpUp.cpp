@@ -27,11 +27,27 @@ namespace fhu::game
 namespace
 {
 
-// The numbers of a help up: fixed, not the player's to tune (core/HelpUp.h).
-// The ini's [Balance], taken when a save is loaded or a new game begun
-// (ResetHelpUps), so that one fight runs on one set of numbers.
+// The numbers of a help up: the ini's [Balance], taken when a save is loaded
+// or a new game begun (ResetHelpUps), and when the menu's Balance page
+// changes them (ApplyBalance) -- then only once no help up is under way, so
+// that one help up runs on one set of numbers.
 HelpUpStyle g_style = HelpUpStyle{}.Clamped();
 bool g_oncePerFight = true;
+bool g_balancePending = false;
+
+void TakeBalance()
+{
+    const Settings &settings = CurrentSettings();
+    g_style = StyleOf(settings);
+    g_oncePerFight = settings.oncePerFight;
+    g_balancePending = false;
+    log::info("balance: {:.1f} s by the fallen, raised to {:.0f}% health, costs {:.0f}% stamina, cover {:.0f}%, "
+              "lets go under {:.0f}% health, rests {:.1f} s, {}; the fallen player waits {:.0f} s",
+              g_style.holdSeconds, g_style.raiseHealth * 100.0f, g_style.staminaCost * 100.0f, g_style.shield * 100.0f,
+              g_style.bailHealth * 100.0f, g_style.restSeconds,
+              g_oncePerFight ? "once a fight" : "as often as they fall", settings.fallWaitSeconds);
+}
+
 
 // How close the area holds the helper to the fallen while the moment
 // lasts: well inside the reach, so fighting on within it does not take
@@ -640,6 +656,8 @@ bool ChooseAndBegin(double now, const std::vector<RE::Actor *> &followers)
 
 bool TickHelpUps(double now, const std::vector<RE::Actor *> &followers)
 {
+    if (g_balancePending && g_attempts.empty())
+        TakeBalance();
     std::erase_if(g_rests, [now](const Rest &r) { return now >= r.until; });
     // Once a fight: forgotten when the whole party has been out of it a while.
     // Not the one raised alone: Acheron calms whoever it defeats, the player
@@ -687,6 +705,7 @@ bool TickHelpUps(double now, const std::vector<RE::Actor *> &followers)
         });
         look.partyDown = anyBleeding && !anyFighting;
         look.threshold = ThresholdOf(player);
+        look.waitSeconds = CurrentSettings().fallWaitSeconds;
         if (StepOwnFall(now, look) == OwnFallEnd::StandUp)
         {
             const Paid paid = RaiseUp(nullptr, player);
@@ -722,20 +741,24 @@ void EndAllHelpUps(const char *why)
     g_rests.clear();
 }
 
+void ApplyBalance()
+{
+    if (g_attempts.empty())
+        TakeBalance();
+    else if (!g_balancePending)
+    {
+        g_balancePending = true;
+        log::info("balance: changed in the menu -- taken once the help up under way ends");
+    }
+}
+
 void ResetHelpUps()
 {
     HideAllHelpUpRings();
     g_attempts.clear();
     g_rests.clear();
     g_raised.clear();
-    const Settings &settings = CurrentSettings();
-    g_style = StyleOf(settings);
-    g_oncePerFight = settings.oncePerFight;
-    log::info("balance: {:.1f} s by the fallen, raised to {:.0f}% health, costs {:.0f}% stamina, cover {:.0f}%, "
-              "lets go under {:.0f}% health, rests {:.1f} s, {}",
-              g_style.holdSeconds, g_style.raiseHealth * 100.0f, g_style.staminaCost * 100.0f, g_style.shield * 100.0f,
-              g_style.bailHealth * 100.0f, g_style.restSeconds,
-              g_oncePerFight ? "once a fight" : "as often as they fall");
+    TakeBalance();
     g_unhelped.clear();
     g_downSince.clear();
     g_glows.Clear();

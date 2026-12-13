@@ -66,4 +66,24 @@ void LoadSettings()
     log::SetLevel(LevelOf(g_settings.logLevel));
 }
 
+bool SaveBalance(const Settings &balance)
+{
+    CopyBalance(g_settings, balance);
+
+    std::string text;
+    if (std::ifstream file(kIniPath, std::ios::binary); file)
+        text.assign((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    const std::string fresh = WithBalance(text, g_settings);
+    std::ofstream out(kIniPath, std::ios::binary | std::ios::trunc);
+    if (out)
+        out.write(fresh.data(), static_cast<std::streamsize>(fresh.size()));
+    const bool wrote = out && out.flush();
+    if (wrote)
+        log::info("settings: the menu's balance written to {}", kIniPath);
+    else
+        log::warn("settings: the menu's balance could NOT be written to {} -- it holds until a save is loaded",
+                  kIniPath);
+    return wrote;
+}
+
 } // namespace fhu::game

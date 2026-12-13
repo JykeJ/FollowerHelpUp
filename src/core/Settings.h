@@ -48,6 +48,9 @@ struct Settings
     float retreatHealthPercent{25.0f}; // 0 to 90: under it the helper lets go
     double restSeconds{5.0};          // 0 to 30: after an attempt given up
     bool oncePerFight{true};          // each follower is helped up once a fight
+    // 5 to 60: how long the player down by the own fall waits for a helper
+    // before they die after all (core/OwnFall.h).
+    double fallWaitSeconds{20.0};
 
     friend bool operator==(const Settings &, const Settings &) = default;
 };
@@ -56,5 +59,15 @@ struct Settings
 // that was not understood or not accepted; an empty text is the defaults and
 // no notes.
 [[nodiscard]] Settings ParseSettings(std::string_view iniText, std::vector<std::string> &notes);
+
+// The file's text with every [Balance] value set to `settings`' -- what the
+// menu's Balance page saves. Nothing else moves: comments, the other
+// sections, the order, the line ends and a byte-order mark stay as they are.
+// A key the text lacks is added at the end of [Balance]; a text without the
+// section gains it at its end.
+[[nodiscard]] std::string WithBalance(std::string_view iniText, const Settings &settings);
+
+// `from`'s [Balance] put into `to`; the rest of `to` stays.
+void CopyBalance(Settings &to, const Settings &from) noexcept;
 
 } // namespace fhu

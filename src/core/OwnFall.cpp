@@ -56,7 +56,7 @@ OwnFallEnd OwnFallWait::Step(const OwnFallSeen &seen, double now) noexcept
         stood_ = true;
         return OwnFallEnd::StandUp;
     }
-    if (seen.helped || won || lain < kOwnFallWaitSeconds)
+    if (seen.helped || won || lain < seen.waitSeconds)
         return OwnFallEnd::None;
     return Die(OwnFallDeath::NobodyCame);
 }

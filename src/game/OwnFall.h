@@ -44,6 +44,7 @@ struct OwnFallLook
     bool followerStanding{false}; // a follower nearby is on their feet
     bool partyDown{false};        // a follower in bleedout, and none in the fight on their feet
     float threshold{0.0f};        // the health at which the engine stands them up, for the log
+    double waitSeconds{20.0};     // how long they wait for a helper: the balance's
 };
 
 // Each look while anyone is down: the wait for a helper, and the end of it.

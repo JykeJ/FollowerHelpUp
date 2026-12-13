@@ -5,6 +5,7 @@
 #include <cctype>
 #include <charconv>
 #include <cmath>
+#include <cstddef>
 #include <iterator>
 #include <format>
 #include <optional>
@@ -104,7 +105,17 @@ struct Entry
     std::string_view section;
     std::string_view key;
     bool (*read)(Settings &, std::string_view value, std::string &why, std::vector<std::string> &notes);
+    // The value as the file would say it; only for what the menu saves
+    // (WithBalance).
+    std::string (*write)(const Settings &) = nullptr;
 };
+
+// A number as a player would type it: 3, not 3.000000; 4.5.
+template <class T>
+[[nodiscard]] std::string Said(T number)
+{
+    return std::format("{}", number);
+}
 
 // Every setting there is: where it lives in the file and what it accepts.
 // A key added to Settings is added here and to assets/FollowerHelpUp.ini,
@@ -120,31 +131,43 @@ constexpr Entry kEntries[] = {
     {"Balance", "HoldSeconds",
      [](Settings &s, std::string_view v, std::string &why, std::vector<std::string> &n) {
          return Held(s.holdSeconds, v, 0.5, 10.0, why, n, "HoldSeconds");
-     }},
+     },
+     [](const Settings &s) { return Said(s.holdSeconds); }},
     {"Balance", "RaiseHealthPercent",
      [](Settings &s, std::string_view v, std::string &why, std::vector<std::string> &n) {
          return Held(s.raiseHealthPercent, v, 5.0, 90.0, why, n, "RaiseHealthPercent");
-     }},
+     },
+     [](const Settings &s) { return Said(s.raiseHealthPercent); }},
     {"Balance", "StaminaCostPercent",
      [](Settings &s, std::string_view v, std::string &why, std::vector<std::string> &n) {
          return Held(s.staminaCostPercent, v, 0.0, 100.0, why, n, "StaminaCostPercent");
-     }},
+     },
+     [](const Settings &s) { return Said(s.staminaCostPercent); }},
     {"Balance", "CoverPercent",
      [](Settings &s, std::string_view v, std::string &why, std::vector<std::string> &n) {
          return Held(s.coverPercent, v, 0.0, 100.0, why, n, "CoverPercent");
-     }},
+     },
+     [](const Settings &s) { return Said(s.coverPercent); }},
     {"Balance", "RetreatHealthPercent",
      [](Settings &s, std::string_view v, std::string &why, std::vector<std::string> &n) {
          return Held(s.retreatHealthPercent, v, 0.0, 90.0, why, n, "RetreatHealthPercent");
-     }},
+     },
+     [](const Settings &s) { return Said(s.retreatHealthPercent); }},
     {"Balance", "RestSeconds",
      [](Settings &s, std::string_view v, std::string &why, std::vector<std::string> &n) {
          return Held(s.restSeconds, v, 0.0, 30.0, why, n, "RestSeconds");
-     }},
+     },
+     [](const Settings &s) { return Said(s.restSeconds); }},
     {"Balance", "OncePerFight",
      [](Settings &s, std::string_view v, std::string &why, std::vector<std::string> &) {
          return Switch(s.oncePerFight, v, why);
-     }},
+     },
+     [](const Settings &s) { return std::string{s.oncePerFight ? "true" : "false"}; }},
+    {"Balance", "FallWaitSeconds",
+     [](Settings &s, std::string_view v, std::string &why, std::vector<std::string> &n) {
+         return Held(s.fallWaitSeconds, v, 5.0, 60.0, why, n, "FallWaitSeconds");
+     },
+     [](const Settings &s) { return Said(s.fallWaitSeconds); }},
 };
 
 // The section's name as the table spells it, or nothing for one it does not
@@ -232,6 +255,117 @@ Settings ParseSettings(std::string_view iniText, std::vector<std::string> &notes
     }
 
     return settings;
+}
+
+void CopyBalance(Settings &to, const Settings &from) noexcept
+{
+    to.holdSeconds = from.holdSeconds;
+    to.raiseHealthPercent = from.raiseHealthPercent;
+    to.staminaCostPercent = from.staminaCostPercent;
+    to.coverPercent = from.coverPercent;
+    to.retreatHealthPercent = from.retreatHealthPercent;
+    to.restSeconds = from.restSeconds;
+    to.oncePerFight = from.oncePerFight;
+    to.fallWaitSeconds = from.fallWaitSeconds;
+}
+
+std::string WithBalance(std::string_view iniText, const Settings &settings)
+{
+    // The file's own line end, for the lines added to it.
+    const std::string_view lineEnd = iniText.find("\r\n") != std::string_view::npos ? "\r\n" : "\n";
+
+    struct Line
+    {
+        std::string text; // without its line end
+        std::string end;  // "\r\n", "\n", or nothing for a last line cut short
+    };
+    std::vector<Line> lines;
+    for (std::string_view rest = iniText; !rest.empty();)
+    {
+        const auto newline = rest.find('\n');
+        std::string_view text = rest.substr(0, newline);
+        std::string end = newline == std::string_view::npos ? "" : "\n";
+        if (!end.empty() && text.ends_with('\r'))
+        {
+            text.remove_suffix(1);
+            end = "\r\n";
+        }
+        lines.push_back({std::string{text}, std::move(end)});
+        rest.remove_prefix(newline == std::string_view::npos ? rest.size() : newline + 1);
+    }
+
+    bool written[std::size(kEntries)] = {};
+    bool inBalance = false;
+    // After which line the keys the text lacks go: the last line of the last
+    // [Balance] that says anything.
+    std::size_t lastOfBalance = lines.size();
+    for (std::size_t i = 0; i < lines.size(); ++i)
+    {
+        std::string_view whole = lines[i].text;
+        if (i == 0 && whole.starts_with("\xEF\xBB\xBF"))
+            whole.remove_prefix(3);
+        const auto commentAt = whole.find_first_of(";#");
+        const std::string_view said = Trim(whole.substr(0, commentAt));
+        if (!said.empty() && said.front() == '[' && said.back() == ']')
+        {
+            inBalance = SameText(Trim(said.substr(1, said.size() - 2)), "Balance");
+            if (inBalance)
+                lastOfBalance = i;
+            continue;
+        }
+        if (!inBalance)
+            continue;
+        if (!Trim(whole).empty())
+            lastOfBalance = i;
+        const auto equals = said.find('=');
+        if (equals == std::string_view::npos)
+            continue;
+        const std::string_view key = Trim(said.substr(0, equals));
+        for (std::size_t e = 0; e < std::size(kEntries); ++e)
+        {
+            const Entry &entry = kEntries[e];
+            if (!entry.write || entry.section != "Balance" || !SameText(entry.key, key))
+                continue;
+            // Up to the = as it was typed, the value, and the comment after it.
+            const std::string &text = lines[i].text;
+            const auto textEquals = text.find('=');
+            const auto textComment = text.find_first_of(";#", textEquals);
+            std::string fresh = text.substr(0, textEquals + 1) + " " + entry.write(settings);
+            if (textComment != std::string::npos)
+                fresh += " " + text.substr(textComment);
+            lines[i].text = std::move(fresh);
+            written[e] = true;
+        }
+    }
+
+    std::vector<Line> missing;
+    for (std::size_t e = 0; e < std::size(kEntries); ++e)
+        if (const Entry &entry = kEntries[e]; entry.write && entry.section == "Balance" && !written[e])
+            missing.push_back({std::format("{} = {}", entry.key, entry.write(settings)), std::string{lineEnd}});
+    if (!missing.empty())
+    {
+        if (lastOfBalance == lines.size())
+        {
+            // No [Balance] at all: at the end, a blank line after what is there.
+            if (!lines.empty())
+            {
+                if (lines.back().end.empty())
+                    lines.back().end = lineEnd;
+                lines.push_back({"", std::string{lineEnd}});
+            }
+            lines.push_back({"[Balance]", std::string{lineEnd}});
+            lastOfBalance = lines.size() - 1;
+        }
+        if (lines[lastOfBalance].end.empty())
+            lines[lastOfBalance].end = lineEnd;
+        lines.insert(lines.begin() + static_cast<std::ptrdiff_t>(lastOfBalance) + 1, missing.begin(), missing.end());
+    }
+
+    std::string out;
+    out.reserve(iniText.size() + 256);
+    for (const Line &line : lines)
+        out.append(line.text).append(line.end);
+    return out;
 }
 
 } // namespace fhu

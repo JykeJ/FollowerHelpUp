@@ -195,3 +195,20 @@ TEST_CASE("each death says why: nobody came, or the cap", "[ownfall]")
     capped.Forget();
     REQUIRE(capped.Death() == OwnFallDeath::None);
 }
+
+TEST_CASE("how long the player waits for a helper is the balance's, not a fixed 20 s", "[ownfall]")
+{
+    OwnFallSeen fighting = Fighting();
+    fighting.waitSeconds = 8.0;
+    OwnFallWait shorter;
+    REQUIRE(shorter.Step(fighting, 0.0) == OwnFallEnd::None);
+    REQUIRE(shorter.Step(fighting, 7.5) == OwnFallEnd::None);
+    REQUIRE(shorter.Step(fighting, 8.0) == OwnFallEnd::Die);
+    REQUIRE(shorter.Death() == OwnFallDeath::NobodyCame);
+
+    fighting.waitSeconds = 45.0;
+    OwnFallWait longer;
+    REQUIRE(longer.Step(fighting, 0.0) == OwnFallEnd::None);
+    REQUIRE(longer.Step(fighting, kOwnFallWaitSeconds + 5.0) == OwnFallEnd::None);
+    REQUIRE(longer.Step(fighting, 45.0) == OwnFallEnd::Die);
+}

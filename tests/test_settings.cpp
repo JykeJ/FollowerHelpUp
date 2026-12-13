@@ -178,3 +178,116 @@ TEST_CASE("settings: a balance number out of range is brought to the nearest end
     REQUIRE(AnyNoteNames(notes, "CoverPercent"));
     REQUIRE(AnyNoteNames(notes, "RestSeconds"));
 }
+
+namespace
+{
+
+std::string ShippedIni()
+{
+    std::ifstream file(FHU_ASSETS_DIR "/FollowerHelpUp.ini", std::ios::binary);
+    REQUIRE(file);
+    return std::string((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+}
+
+// A balance with every number off its default.
+Settings OtherBalance()
+{
+    Settings s;
+    s.holdSeconds = 4.5;
+    s.raiseHealthPercent = 50.0f;
+    s.staminaCostPercent = 0.0f;
+    s.coverPercent = 75.0f;
+    s.retreatHealthPercent = 10.0f;
+    s.restSeconds = 2.0;
+    s.oncePerFight = false;
+    s.fallWaitSeconds = 35.0;
+    return s;
+}
+
+} // namespace
+
+TEST_CASE("settings: how long the fallen player waits is read from [Balance], and held to its range")
+{
+    std::vector<std::string> notes;
+    REQUIRE(ParseSettings("", notes).fallWaitSeconds == 20.0);
+    REQUIRE(ParseSettings("[Balance]\nFallWaitSeconds = 35\n", notes).fallWaitSeconds == 35.0);
+    REQUIRE(notes.empty());
+    REQUIRE(ParseSettings("[Balance]\nFallWaitSeconds = 1\n", notes).fallWaitSeconds == 5.0);
+    REQUIRE(ParseSettings("[Balance]\nFallWaitSeconds = 500\n", notes).fallWaitSeconds == 60.0);
+    REQUIRE(notes.size() == 2);
+}
+
+TEST_CASE("settings: the menu's balance written into the shipped ini reads back, and nothing else moves")
+{
+    const std::string shipped = ShippedIni();
+    // The defaults written into the file as shipped change not a byte.
+    REQUIRE(WithBalance(shipped, Settings{}) == shipped);
+
+    const std::string written = WithBalance(shipped, OtherBalance());
+    std::vector<std::string> notes;
+    const Settings read = ParseSettings(written, notes);
+    REQUIRE(notes.empty());
+    REQUIRE(read == OtherBalance());
+    // The comments stay, and so does what is not balance.
+    REQUIRE(written.find("; The numbers of a raise.") != std::string::npos);
+    REQUIRE(written.find("DefaultRunDistance = 1536") != std::string::npos);
+    REQUIRE(written.find("HoldSeconds = 4.5") != std::string::npos);
+    REQUIRE(written.find("OncePerFight = false") != std::string::npos);
+}
+
+TEST_CASE("settings: only the balance is written -- the rest of the file keeps what its text says")
+{
+    Settings other = OtherBalance();
+    other.enabled = false;
+    other.defaultRunDistance = 512.0f;
+    const std::string written = WithBalance("[General]\nEnabled = true\n[HelpUp]\nDefaultRunDistance = 1024\n", other);
+    std::vector<std::string> notes;
+    const Settings read = ParseSettings(written, notes);
+    REQUIRE(read.enabled);
+    REQUIRE(read.defaultRunDistance == 1024.0f);
+    REQUIRE(read.holdSeconds == 4.5);
+}
+
+TEST_CASE("settings: a key the file lacks is added to [Balance]; a file without the section gains it", "[settings]")
+{
+    std::vector<std::string> notes;
+    // An ini of 0.2.0 has no FallWaitSeconds; a section follows [Balance].
+    const std::string old = "[Balance]\nHoldSeconds = 3\n\n[General]\nEnabled = true\n";
+    const std::string written = WithBalance(old, OtherBalance());
+    REQUIRE(ParseSettings(written, notes) == OtherBalance());
+    REQUIRE(notes.empty());
+    REQUIRE(written.find("FallWaitSeconds = 35") < written.find("[General]"));
+
+    REQUIRE(ParseSettings(WithBalance("", OtherBalance()), notes) == OtherBalance());
+    REQUIRE(ParseSettings(WithBalance("[General]\nLogLevel = debug", OtherBalance()), notes).logLevel == "debug");
+    REQUIRE(ParseSettings(WithBalance("[General]\nLogLevel = debug", OtherBalance()), notes).restSeconds == 2.0);
+    REQUIRE(notes.empty());
+}
+
+TEST_CASE("settings: writing keeps Windows line ends, a byte-order mark, a comment after a value, and any spelling")
+{
+    const std::string text = "\xEF\xBB\xBF[balance]\r\n  holdseconds=3   ; mine\r\nRestSeconds = 5\r\n";
+    const std::string written = WithBalance(text, OtherBalance());
+    REQUIRE(written.starts_with("\xEF\xBB\xBF[balance]\r\n  holdseconds= 4.5 ; mine\r\nRestSeconds = 2\r\n"));
+    // Every line it added ends as the file's lines do.
+    REQUIRE(written.find("\r\n") != std::string::npos);
+    for (std::size_t at = written.find('\n'); at != std::string::npos; at = written.find('\n', at + 1))
+        REQUIRE(written[at - 1] == '\r');
+    std::vector<std::string> notes;
+    REQUIRE(ParseSettings(written, notes).holdSeconds == 4.5);
+    REQUIRE(notes.empty());
+}
+
+TEST_CASE("settings: copying the balance takes all of [Balance] and nothing else")
+{
+    Settings to;
+    to.enabled = false;
+    to.logLevel = "debug";
+    to.defaultRunDistance = 512.0f;
+    CopyBalance(to, OtherBalance());
+    Settings expected = OtherBalance();
+    expected.enabled = false;
+    expected.logLevel = "debug";
+    expected.defaultRunDistance = 512.0f;
+    REQUIRE(to == expected);
+}

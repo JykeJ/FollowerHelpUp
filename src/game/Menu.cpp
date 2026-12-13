@@ -3,6 +3,7 @@
 #include "core/Distances.h"
 #include "core/OwnFall.h"
 #include "game/Glow.h"
+#include "game/HelpUp.h"
 #include "game/Log.h"
 #include "game/OwnFall.h"
 #include "game/PlayerDown.h"
@@ -12,6 +13,7 @@
 
 #include <SKSEMenuFramework.h>
 
+#include <cmath>
 #include <cstddef>
 #include <string>
 #include <vector>
@@ -80,7 +82,7 @@ void __stdcall Render()
                          "you stand up once your followers win the fight. If nobody comes within {:.0f} s, or every follower "
                          "in the fight is down too, you die. "
                          "Switching this off while down ends the fall.",
-                         kOwnFallWaitSeconds));
+                         CurrentSettings().fallWaitSeconds));
     }
     bool playerHelps = CurrentDistances().playerHelps;
     if (Im::Checkbox("You help followers up", &playerHelps))
@@ -171,6 +173,119 @@ void __stdcall RenderCompatibility()
     }
 }
 
+// The numbers of a raise, as the ini's [Balance] has them: moved here, they
+// are written to the ini and taken by the mod (game/Settings.h, SaveBalance).
+// What is being dragged is kept apart until the slider is let go, so that a
+// drag is one write.
+Settings g_balanceEdit;
+bool g_balanceDirty = false;
+
+// A slider of whole percents. True once it is let go after a change.
+bool PercentSlider(const char *label, const char *note, float &value, int least, int most)
+{
+    int whole = static_cast<int>(std::lround(value));
+    Im::PushID(label);
+    Im::SetNextItemWidth(Im::GetFontSize() * 14.0f);
+    if (Im::SliderInt("##percent", &whole, least, most, "%d%%",
+                      Im::ImGuiSliderFlags_AlwaysClamp | Im::ImGuiSliderFlags_NoInput) &&
+        static_cast<float>(whole) != value)
+    {
+        value = static_cast<float>(whole);
+        g_balanceDirty = true;
+    }
+    const bool done = Im::IsItemDeactivatedAfterEdit();
+    Im::SameLine(0.0f, -1.0f);
+    Im::TextUnformatted(label);
+    Im::PopID();
+    Note(note);
+    return done;
+}
+
+// A slider of seconds, in halves. True once it is let go after a change.
+bool SecondsSlider(const char *label, const char *note, double &value, double least, double most)
+{
+    int halves = static_cast<int>(std::lround(value * 2.0));
+    const std::string shown = fmt::format("{:.1f} s", halves / 2.0);
+    Im::PushID(label);
+    Im::SetNextItemWidth(Im::GetFontSize() * 14.0f);
+    if (Im::SliderInt("##seconds", &halves, static_cast<int>(std::lround(least * 2.0)),
+                      static_cast<int>(std::lround(most * 2.0)), shown.c_str(),
+                      Im::ImGuiSliderFlags_AlwaysClamp | Im::ImGuiSliderFlags_NoInput) &&
+        halves / 2.0 != value)
+    {
+        value = halves / 2.0;
+        g_balanceDirty = true;
+    }
+    const bool done = Im::IsItemDeactivatedAfterEdit();
+    Im::SameLine(0.0f, -1.0f);
+    Im::TextUnformatted(label);
+    Im::PopID();
+    Note(note);
+    return done;
+}
+
+void __stdcall RenderBalance()
+{
+    const auto lock = LockState();
+    if (!CurrentSettings().enabled)
+    {
+        Im::TextWrapped("%s", "Follower Help Up is turned off (Enabled = false in SKSE\\Plugins\\FollowerHelpUp.ini).");
+        return;
+    }
+    // Nothing being dragged: what the mod runs on, which a load may have changed.
+    if (!g_balanceDirty)
+        g_balanceEdit = CurrentSettings();
+    Settings &b = g_balanceEdit;
+
+    Note("The numbers of a help up, for every save: they are kept in FollowerHelpUp.ini. A help up already under "
+         "way finishes on the numbers it began with.");
+    Im::Separator();
+
+    bool done = false;
+    done |= SecondsSlider("Time by the fallen", "How long the helper stays by them. A knock pauses it, it adds up.",
+                          b.holdSeconds, 0.5, 10.0);
+    done |= PercentSlider("Health on standing", "What the one raised stands with, of their maximum.",
+                          b.raiseHealthPercent, 5, 90);
+    done |= PercentSlider("Stamina cost", "What a raise costs the helper, of their maximum. A follower with less "
+                                          "does not go -- except to you: they pay what they have.",
+                          b.staminaCostPercent, 0, 100);
+    done |= PercentSlider("Cover while helping", "How much of the damage taken by the fallen is given back.",
+                          b.coverPercent, 0, 100);
+    done |= PercentSlider("Too hurt to help under", "A follower under this health does not go, and lets go.",
+                          b.retreatHealthPercent, 0, 90);
+    done |= SecondsSlider("Rest after a failed attempt", "Before the same follower tries again. Not when it is you who is down.",
+                          b.restSeconds, 0.0, 30.0);
+    if (Im::Checkbox("Once a fight", &b.oncePerFight))
+    {
+        g_balanceDirty = true;
+        done = true;
+    }
+    Note("Each of the party is helped up once a fight. Off: as often as they fall.");
+    Im::Separator();
+    done |= SecondsSlider("Fallen: wait for a helper", "With \"Fall instead of dying\": how long you lie there with "
+                                                       "nobody on the way before you die after all.",
+                          b.fallWaitSeconds, 5.0, 60.0);
+    Im::Separator();
+    if (Im::Button("Reset to defaults"))
+    {
+        CopyBalance(b, Settings{});
+        g_balanceDirty = true;
+        done = true;
+    }
+
+    if (done && g_balanceDirty)
+    {
+        g_balanceDirty = false;
+        const bool wrote = SaveBalance(b);
+        ApplyBalance();
+        log::info("menu: balance -- {:.1f} s by the fallen, {:.0f}% health, {:.0f}% stamina, cover {:.0f}%, too hurt "
+                  "under {:.0f}%, rest {:.1f} s, {}, the fallen player waits {:.1f} s{}",
+                  b.holdSeconds, b.raiseHealthPercent, b.staminaCostPercent, b.coverPercent, b.retreatHealthPercent,
+                  b.restSeconds, b.oncePerFight ? "once a fight" : "as often as they fall", b.fallWaitSeconds,
+                  wrote ? "" : " (NOT written to the ini)");
+    }
+}
+
 } // namespace
 
 void InstallMenu()
@@ -184,8 +299,10 @@ void InstallMenu()
     }
     SKSEMenuFramework::SetSection("Follower Help Up");
     SKSEMenuFramework::AddSectionItem("Settings", Render);
+    SKSEMenuFramework::AddSectionItem("Balance", RenderBalance);
     SKSEMenuFramework::AddSectionItem("Compatibility", RenderCompatibility);
-    log::info("menu: pages \"Follower Help Up / Settings\" and \"Compatibility\" registered with SKSE Menu Framework");
+    log::info("menu: pages \"Follower Help Up / Settings\", \"Balance\" and \"Compatibility\" registered with SKSE "
+              "Menu Framework");
 }
 
 } // namespace fhu::game

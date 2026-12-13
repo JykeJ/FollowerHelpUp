@@ -37,6 +37,9 @@ struct OwnFallSeen
     bool partyFighting{false};    // the player or a follower is in combat
     bool followerStanding{false}; // a follower nearby is on their feet
     bool partyDown{false};        // a follower in bleedout, and none of those in the fight on their feet
+    // How long they may lie there with nobody on the way: the balance's
+    // (core/Settings.h, FallWaitSeconds).
+    double waitSeconds{kOwnFallWaitSeconds};
 };
 
 // Why the player died, for the log.

@@ -36,4 +36,8 @@ void EndAllHelpUps(const char *why);
 // Forget everything: a game loaded or begun. The handles mean nothing in it.
 void ResetHelpUps();
 
+// The menu changed the balance (game/Settings.h, SaveBalance): taken at
+// once, or once the help up under way ends. With the state lock held.
+void ApplyBalance();
+
 } // namespace fhu::game
