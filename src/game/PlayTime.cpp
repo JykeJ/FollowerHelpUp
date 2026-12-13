@@ -22,9 +22,15 @@ PlayClock g_clock;
 [[nodiscard]] bool GameGoesOn(double realSeconds)
 {
     if (auto *ui = RE::UI::GetSingleton(); ui && ui->GameIsPaused())
+    {
+        HoldPlayerDownClock();
         return false;
+    }
     if (const auto *main = RE::Main::GetSingleton(); main && main->GetRuntimeData().freezeTime)
+    {
+        HoldPlayerDownClock();
         return false;
+    }
     // A mod that holds the player down may stop their update (Death Alternative
     // turns their AI off): the game still runs for the follower coming over.
     if (PlayerDown())

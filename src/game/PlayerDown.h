@@ -42,6 +42,10 @@ void ForgetPlayerDown();
 // few seconds of silence. Any thread.
 [[nodiscard]] bool PlayerDown();
 
+// While the game is paused: the wait for word from the mod that has the
+// player down stands still too (game/PlayTime.cpp says so each look).
+void HoldPlayerDownClock();
+
 // Shadow of Skyrim (Shadow of Skyrim.esp, Syclonix) holds the player down
 // with their health at or below nothing for its window (6 s, or 36 s while a
 // follower stands), and stands them up itself within half a second of their

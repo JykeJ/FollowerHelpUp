@@ -74,6 +74,17 @@ std::atomic<float> g_keepTo{-1.0f};
 std::atomic<double> g_keepUntil{0.0}; // steady clock
 constexpr double kKeepSeconds = 2.0;
 
+// Whose fall it is, settled once on the frame the player goes into bleedout
+// and not asked again until they are out of it (found reading the code,
+// 2026-12-13: asked afresh each frame, a brawl lost became "ours" the moment
+// its quest let the player go, still lying there -- held down with the tick
+// asleep, or let die at the wait). Another's: a brawl, or any quest alias
+// that makes the player essential itself. And whether they were in combat
+// on that frame: a fight, even if it is over by the first look.
+std::atomic<bool> g_engineDown{false};
+std::atomic<bool> g_fallForeign{false};
+std::atomic<bool> g_fallInCombat{false};
+
 OwnFallWait g_wait;
 bool g_wasDown{false};
 double g_lastSaid{-100.0};
@@ -110,6 +121,21 @@ bool Brawling()
         if (instance && instance->quest == g_brawl)
             return true;
     return false;
+}
+
+// The quest one of whose aliases makes the player essential itself, if any:
+// that quest keeps them alive and stands them up its own way.
+const RE::TESQuest *EssentialByAlias()
+{
+    auto *player = Player();
+    auto *aliases = player ? player->extraList.GetByType<RE::ExtraAliasInstanceArray>() : nullptr;
+    if (!aliases)
+        return nullptr;
+    RE::BSReadLockGuard guard{aliases->lock};
+    for (const auto *instance : aliases->aliases)
+        if (instance && instance->alias && instance->alias->IsEssential())
+            return instance->quest;
+    return nullptr;
 }
 
 // A werewolf or a vampire lord: no bleedout of its own (Last Man Standing
@@ -204,6 +230,28 @@ auto &BoolFlags(RE::PlayerCharacter *player)
 auto &CharGenFlags(RE::PlayerCharacter *player)
 {
     return player->GetGameStatsData().byCharGenFlag;
+}
+
+// Into bleedout or out of it since the last frame: whose fall it is.
+void NoteFall(RE::PlayerCharacter *player)
+{
+    const bool down = EngineDown(player);
+    if (g_engineDown.exchange(down) == down)
+        return;
+    if (!down)
+    {
+        g_fallForeign = false;
+        g_fallInCombat = false;
+        return;
+    }
+    const bool brawl = Brawling();
+    const RE::TESQuest *quest = brawl ? nullptr : EssentialByAlias();
+    g_fallForeign = brawl || quest;
+    g_fallInCombat = player->IsInCombat();
+    if ((brawl || quest) && SwitchOn())
+        log::info("own fall: the player is down by another's doing ({}) -- left to it for this fall",
+                  brawl ? std::string("a brawl")
+                        : fmt::format("an essential alias of quest {:08X}", quest->GetFormID()));
 }
 
 // The hold off, what of it is ours.
@@ -344,7 +392,11 @@ bool OwnFallActive()
 bool PlayerDownByOwnFall()
 {
     auto *player = Player();
-    return player && OwnFallActive() && EngineDown(player);
+    if (!player)
+        return false;
+    NoteFall(player);
+    return OwnFallOn(SwitchOn(), AnyDeathModPresent(), false, Beast()) && EngineDown(player) &&
+           !g_fallForeign.load();
 }
 
 void KeepOwnFallFlag()
@@ -352,12 +404,14 @@ void KeepOwnFallFlag()
     auto *player = Player();
     if (!player)
         return;
+    NoteFall(player);
     // Unticked while lying there by it: the fall ends the way a lost one does.
     if (g_giveUp.exchange(false))
     {
-        const bool owned = g_owned.load(), down = EngineDown(player), brawl = Brawling();
-        log::info("own fall: switched off -- flag ours {}, in bleedout {}, in a brawl {}", owned, down, brawl);
-        if (owned && down && !brawl)
+        const bool owned = g_owned.load(), down = EngineDown(player), foreign = g_fallForeign.load();
+        log::info("own fall: switched off -- flag ours {}, in bleedout {}, down by another's doing {}", owned, down,
+                  foreign);
+        if (owned && down && !foreign)
             LetDie(player, "the own fall was switched off while down");
     }
     // Asked to die a second ago and still alive: the hard way, once.
@@ -412,15 +466,15 @@ OwnFallEnd StepOwnFall(double now, const OwnFallLook &look)
     static bool saidNotOurs = false;
     const bool engineDown = EngineDown(player);
     if (engineDown && SwitchOn() && !down && !saidNotOurs)
-        log::info("own fall: the player is in bleedout but not by the own fall -- in a brawl {}, "
+        log::info("own fall: the player is in bleedout but not by the own fall -- down by another's doing {}, "
                   "beast form {}, death-alternative mod {}",
-                  Brawling(), Beast(), AnyDeathModPresent());
+                  g_fallForeign.load(), Beast(), AnyDeathModPresent());
     saidNotOurs = engineDown && !down;
     if (down && !g_wasDown)
-        log::info("own fall: the player is down (health {:.0f}, stands at {:.0f}, life state {}, in combat {}, party "
-                  "fighting {}, a follower standing {}, every follower down {})",
-                  Health(player), look.threshold, LifeState(player), player->IsInCombat(), look.partyFighting,
-                  look.followerStanding, look.partyDown);
+        log::info("own fall: the player is down (health {:.0f}, stands at {:.0f}, life state {}, in combat {}, in "
+                  "combat as they fell {}, party fighting {}, a follower standing {}, every follower down {})",
+                  Health(player), look.threshold, LifeState(player), player->IsInCombat(), g_fallInCombat.load(),
+                  look.partyFighting, look.followerStanding, look.partyDown);
     if (!down && g_wasDown)
         log::info("own fall: the player is {} after {:.1f} s (health {:.0f}, life state {})",
                   player->IsDead() ? "dead" : engineDown ? "still in bleedout, no longer by the own fall" : "up",
@@ -445,10 +499,11 @@ OwnFallEnd StepOwnFall(double now, const OwnFallLook &look)
     const OwnFallEnd end = g_wait.Step(
         {.down = down, .helped = look.helped, .partyFighting = look.partyFighting,
          .followerStanding = look.followerStanding, .partyDown = look.partyDown,
-         .waitSeconds = look.waitSeconds},
+         .waitSeconds = look.waitSeconds, .foughtAtFall = g_fallInCombat.load()},
         now);
     if (end == OwnFallEnd::Die)
         LetDie(player, g_wait.Death() == OwnFallDeath::Cap         ? "down for the longest a fall may last"
+                       : g_wait.Death() == OwnFallDeath::NoFight   ? "no fight in it -- a fall, a trap"
                        : g_wait.Death() == OwnFallDeath::PartyDown ? "every follower in the fight is down too"
                                                                    : "nobody stood by them in time");
     else if (end == OwnFallEnd::StandUp)
@@ -493,6 +548,9 @@ void OwnFallBeforeLoad()
     g_dying = false;
     g_killedOnce = false;
     g_wasDown = false;
+    g_engineDown = false;
+    g_fallForeign = false;
+    g_fallInCombat = false;
     g_wait.Forget();
 }
 

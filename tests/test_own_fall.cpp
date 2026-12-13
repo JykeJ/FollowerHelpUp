@@ -119,11 +119,39 @@ TEST_CASE("no stand-up without a follower on their feet, or without a fight at a
     REQUIRE(alone.Step(Calm(false), 1.0 + kOwnFallCalmSeconds) == OwnFallEnd::None);
     REQUIRE(alone.Step(Calm(false), kOwnFallWaitSeconds) == OwnFallEnd::Die);
 
-    // Down with no fight in it (a fall, a trap, drowning): it stays deadly.
+}
+
+TEST_CASE("down with no fight in it -- a fall, a trap -- is death after a moment, not a wait", "[ownfall]")
+{
+    // The user, 2026-12-13: damage outside a fight stays deadly. Until then
+    // the player lay the whole wait beside followers who, out of combat,
+    // never help, and died at the end of it.
     OwnFallWait trap;
     REQUIRE(trap.Step(Calm(), 0.0) == OwnFallEnd::None);
-    REQUIRE(trap.Step(Calm(), kOwnFallCalmSeconds + 1.0) == OwnFallEnd::None);
-    REQUIRE(trap.Step(Calm(), kOwnFallWaitSeconds) == OwnFallEnd::Die);
+    REQUIRE(trap.Step(Calm(), kOwnFallNoFightSeconds - 0.5) == OwnFallEnd::None);
+    REQUIRE(trap.Step(Calm(), kOwnFallNoFightSeconds) == OwnFallEnd::Die);
+    REQUIRE(trap.Death() == OwnFallDeath::NoFight);
+
+    // A fight that begins within that moment (struck down from hiding, the
+    // party not yet in combat) is a fight: the wait is the usual one.
+    OwnFallWait ambush;
+    REQUIRE(ambush.Step(Calm(), 0.0) == OwnFallEnd::None);
+    REQUIRE(ambush.Step(Fighting(), 1.0) == OwnFallEnd::None);
+    REQUIRE(ambush.Step(Fighting(), kOwnFallNoFightSeconds + 1.0) == OwnFallEnd::None);
+    REQUIRE(ambush.Step(Fighting(), kOwnFallWaitSeconds) == OwnFallEnd::Die);
+    REQUIRE(ambush.Death() == OwnFallDeath::NobodyCame);
+}
+
+TEST_CASE("struck down by the last blow of a fight, with the fight over before the first look: it was a fight", "[ownfall]")
+{
+    // The look comes every half second and may miss the fight's end; the
+    // game says whether the player was in combat on the frame they fell.
+    OwnFallSeen calm = Calm();
+    calm.foughtAtFall = true;
+    OwnFallWait wait;
+    REQUIRE(wait.Step(calm, 0.0) == OwnFallEnd::None);
+    REQUIRE(wait.Step(calm, kOwnFallCalmSeconds - 0.5) == OwnFallEnd::None);
+    REQUIRE(wait.Step(calm, (std::max)(kOwnFallCalmSeconds, kOwnFallNoFightSeconds)) == OwnFallEnd::StandUp);
 }
 
 TEST_CASE("an end is said once; a load forgets the fall", "[ownfall]")

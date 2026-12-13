@@ -19,6 +19,7 @@ OwnFallEnd OwnFallWait::Step(const OwnFallSeen &seen, double now) noexcept
     {
         downSince_ = now;
         lastAt_ = now;
+        fought_ = seen.foughtAtFall;
     }
     // Held against the wait: the time since the last look, when nobody was
     // helping them up then and the fight was not being won. A helper only on
@@ -53,6 +54,10 @@ OwnFallEnd OwnFallWait::Step(const OwnFallSeen &seen, double now) noexcept
     const double lain = now - downSince_;
     if (lain >= kOwnFallMaxSeconds)
         return Die(OwnFallDeath::Cap);
+    // No fight as they fell and none since: a fall, a trap. Nobody helps out
+    // of combat and nothing was won, so there is nothing to wait for.
+    if (!fought_ && !seen.helped && lain >= kOwnFallNoFightSeconds)
+        return Die(OwnFallDeath::NoFight);
     // Every follower in the fight down as well, for a moment: nobody is left
     // to come, and a follower the engine stands up later is no rescue.
     if (partyDownSince_ >= 0.0 && now - partyDownSince_ >= kOwnFallWipeSeconds)

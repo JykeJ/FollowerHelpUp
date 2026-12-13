@@ -29,6 +29,12 @@ inline constexpr double kOwnFallCalmSeconds = 3.0;
 // and the player dies then. Long enough that one look's slip is not a death.
 inline constexpr double kOwnFallWipeSeconds = 2.0;
 
+// Down this long with no fight seen, as they fell or since: it was a fall, a
+// trap, a burn after the fight -- deadly, and at once rather than after a
+// wait beside followers who do not help out of combat. Long enough for a
+// fight to begin around one struck down from hiding.
+inline constexpr double kOwnFallNoFightSeconds = 3.0;
+
 // What one look sees.
 struct OwnFallSeen
 {
@@ -40,6 +46,9 @@ struct OwnFallSeen
     // How long they may lie there with nobody helping them up: the balance's
     // (core/Settings.h, FallWaitSeconds).
     double waitSeconds{kOwnFallWaitSeconds};
+    // The player was in combat on the frame they went down: a fight, even if
+    // it is over by the first look.
+    bool foughtAtFall{false};
 };
 
 // Why the player died, for the log.
@@ -49,6 +58,7 @@ enum class OwnFallDeath
     NobodyCame, // nobody at helping them up in time
     PartyDown,  // every follower in the fight down too
     Cap,        // down for the longest a fall may last
+    NoFight,    // no fight in it: a fall, a trap
 };
 
 enum class OwnFallEnd

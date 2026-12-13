@@ -39,7 +39,7 @@ void KeepOwnFallFlag();
 // What a look sees around the player, for the wait.
 struct OwnFallLook
 {
-    bool helped{false};           // a helper stands by the player, within reach: the wait's clock stops
+    bool helped{false};           // a helper has reached the player and is at it: the wait's clock stops
     bool onTheWay{false};         // a helper is by them or on the way, for the log
     bool partyFighting{false};    // the player or a follower is in combat
     bool followerStanding{false}; // a follower nearby is on their feet

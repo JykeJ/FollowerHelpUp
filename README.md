@@ -91,10 +91,15 @@ dying*, off unless you switch it on. A killing blow then puts you down instead:
 - with nobody helping you up for **20 s** in all (the Balance page's *Fallen: wait for a
   helper*; the time a helper who has reached you is at it is not counted, nor the calm of a
   fight being won; a helper still on the way is), you die; if every follower in the fight goes down too, you
-  die a moment later (2 s), as nobody is left to come. Whatever happens, after 90 s down you die.
+  die a moment later (2 s), as nobody is left to come. Whatever happens, after 90 s down you die;
+- outside a fight it stays death: a fall, a trap, a burn after the last enemy is dead. You go
+  down and die 3 s later, as followers do not help out of combat;
+- *once a fight* counts for you as for a follower: on a second fall in the same fight nobody
+  comes, and only a heal or the fight being won stands you up.
 
-While you are down the game cannot be saved. It is off on its own in a brawl and in beast
-form, and switching it off while down ends the fall. With a death-alternative mod installed
+While you are down the game cannot be saved. It is off on its own in beast form, and a fall
+that begins in a brawl, or while a quest keeps you alive itself, is left to that brawl or quest.
+Switching it off while down ends the fall. With a death-alternative mod installed
 (supported or not) the switch is not shown and that mod decides.
 
 **You help followers up.** Stand by a downed follower: the ring fills while you stay, and the raise

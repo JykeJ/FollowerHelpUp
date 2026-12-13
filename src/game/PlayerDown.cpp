@@ -22,6 +22,12 @@ std::atomic<double> g_daymoylHeardAt{0.0};
 // followers to a standing player until the next load. The first
 // da_UpdateBleedout came 3.6 s after da_BeginBleedout in play (2026-12-12).
 constexpr double kDaymoylSilence = 6.0;
+// When the silence was last asked about or held (below): what passes while
+// nobody asks -- the game paused, or not running at all -- is no silence of
+// Death Alternative's (found reading the code, 2026-12-13: a pause of over
+// 6 s, this mod's own menu among them, read as "up" for the rest of that
+// defeat).
+std::atomic<double> g_daymoylAskedAt{0.0};
 
 double SteadySeconds()
 {
@@ -59,6 +65,7 @@ class DaymoylEvents final : public RE::BSTEventSink<SKSE::ModCallbackEvent>
         else if (name == "da_BeginBleedout")
         {
             g_daymoylHeardAt = SteadySeconds();
+            g_daymoylAskedAt = SteadySeconds();
             g_daymoylDown = true;
             log::info("player: down by Death Alternative");
             RouseTick();
@@ -105,11 +112,25 @@ void ForgetPlayerDown()
     g_daymoylDown = false;
 }
 
+void HoldPlayerDownClock()
+{
+    if (!g_daymoylDown.load())
+        return;
+    const double now = SteadySeconds();
+    const double asked = g_daymoylAskedAt.exchange(now);
+    g_daymoylHeardAt = g_daymoylHeardAt.load() + (std::max)(0.0, now - asked);
+}
+
 bool PlayerDown()
 {
     if (!g_daymoylDown.load())
         return false;
-    if (SteadySeconds() - g_daymoylHeardAt.load() <= kDaymoylSilence)
+    // Asked every look while the game runs; a gap longer than that and the
+    // game stood still, with its scripts.
+    const double now = SteadySeconds();
+    if (const double asked = g_daymoylAskedAt.exchange(now); now - asked > 1.0)
+        g_daymoylHeardAt = g_daymoylHeardAt.load() + (now - asked);
+    if (now - g_daymoylHeardAt.load() <= kDaymoylSilence)
         return true;
     if (g_daymoylDown.exchange(false))
         log::info("player: no word from Death Alternative for {:.0f} s -- taken as up", kDaymoylSilence);

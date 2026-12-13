@@ -589,7 +589,7 @@ bool ChooseAndBegin(double now, const std::vector<RE::Actor *> &followers)
     // untested mod's bleedout (Price of Defeat, say) may refuse the raise.
     // With the own fall (game/OwnFall.h) the player always counts: nobody
     // coming means death.
-    if ((CurrentDistances().helpPlayer && AnyDefeatModLoaded()) || OwnFallActive())
+    if ((CurrentDistances().helpPlayer && AnyDefeatModLoaded()) || PlayerDownByOwnFall())
         maybeDown.push_back(RE::PlayerCharacter::GetSingleton());
     for (RE::Actor *actor : maybeDown)
     {
