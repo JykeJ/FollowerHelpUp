@@ -5,12 +5,12 @@
 // help them up the same way. If nobody comes in time, the player dies after
 // all.
 //
-// Only the actor's own essential flag is set -- the one the engine reads
-// when a blow lands -- never the player's record, and it is taken off before
-// every save and put back on the next frame, so that no save carries it: the
-// mod can be removed and the player dies as usual. The engine works the flag
-// out afresh now and then; it is put back each frame while the fall is on.
-// A first version: what the engine does with it is logged, to be checked in play.
+// The essential flag goes on the player's record as the game holds it in
+// memory (the actor's own flag alone the engine works out afresh every
+// frame: seen in own-fall-1). It is taken off before every save and every
+// load and put back on the next frame, so that no save should carry it: the
+// mod can be removed and the player dies as usual. That the save never
+// carries it is checked in the log after each load, not yet proven.
 
 #include "core/OwnFall.h"
 

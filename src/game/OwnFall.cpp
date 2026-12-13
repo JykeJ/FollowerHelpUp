@@ -66,14 +66,28 @@ double SteadySeconds()
     return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
-bool Brawling()
-{
-    return g_brawl && g_brawl->IsRunning();
-}
-
 RE::PlayerCharacter *Player()
 {
     return RE::PlayerCharacter::GetSingleton();
+}
+
+// A brawl goes on: the player fills an alias of the brawl quest, whose
+// Player alias makes them essential itself (FNAM 0x240). Not IsRunning():
+// CommonLib's says yes for a quest merely stopped, and it did so in every
+// load of the user's save, with no brawl anywhere (own-fall-1, 2026-12-13).
+bool Brawling()
+{
+    auto *player = Player();
+    if (!g_brawl || !player || !g_brawl->IsEnabled())
+        return false;
+    auto *aliases = player->extraList.GetByType<RE::ExtraAliasInstanceArray>();
+    if (!aliases)
+        return false;
+    RE::BSReadLockGuard guard{aliases->lock};
+    for (const auto *instance : aliases->aliases)
+        if (instance && instance->quest == g_brawl)
+            return true;
+    return false;
 }
 
 // A werewolf or a vampire lord: no bleedout of its own (Last Man Standing
@@ -92,18 +106,44 @@ bool FlagWanted()
     return OwnFallOn(SwitchOn(), AnyDeathModPresent(), false, Beast()) && !g_dying.load();
 }
 
+// The player's record, as the game holds it in memory. The engine works
+// the actor's own flag out afresh every frame from this and from quest
+// aliases: set on the actor alone it lived less than a frame (own-fall-1,
+// 2026-12-13, 60 times a second), so it goes on the record, as Death
+// Alternative, Stay In The Fight and Last Man Standing do -- in memory only,
+// and off before every save.
+RE::TESNPC *Record(RE::PlayerCharacter *player)
+{
+    return player ? player->GetActorBase() : nullptr;
+}
+
 bool FlagSet(RE::PlayerCharacter *player)
+{
+    const auto *record = Record(player);
+    return record && record->actorData.actorBaseFlags.all(RE::ACTOR_BASE_DATA::Flag::kEssential);
+}
+
+bool ActorFlagSet(RE::PlayerCharacter *player)
 {
     return player->GetActorRuntimeData().boolFlags.all(RE::Actor::BOOL_FLAGS::kEssential);
 }
 
 void SetFlag(RE::PlayerCharacter *player, bool on)
 {
+    auto *record = Record(player);
+    if (!record)
+        return;
     auto &flags = player->GetActorRuntimeData().boolFlags;
     if (on)
-        flags.set(RE::Actor::BOOL_FLAGS::kEssential);
+    {
+        record->actorData.actorBaseFlags.set(RE::ACTOR_BASE_DATA::Flag::kEssential);
+        flags.set(RE::Actor::BOOL_FLAGS::kEssential); // no frame without it
+    }
     else
+    {
+        record->actorData.actorBaseFlags.reset(RE::ACTOR_BASE_DATA::Flag::kEssential);
         flags.reset(RE::Actor::BOOL_FLAGS::kEssential);
+    }
 }
 
 // Off, if it is ours to take off.
@@ -210,18 +250,27 @@ void KeepOwnFallFlag()
         return;
     }
     if (FlagSet(player))
+    {
+        // The record says essential, ours or another's: the engine should
+        // follow it on the actor. Counted if it does not.
+        if (g_owned.load() && !ActorFlagSet(player))
+        {
+            const int times = ++g_engineCleared;
+            if (times <= 3 || times % 50 == 0)
+                log::warn("own fall: the record is essential but the actor is not (time {})", times);
+        }
         return;
+    }
     if (g_saved.exchange(false))
         log::debug("own fall: essential flag back on after the save");
     else if (g_owned.load())
     {
-        // Ours, and gone without our word: the engine worked it out afresh.
         const int times = ++g_engineCleared;
         if (times <= 3 || times % 50 == 0)
-            log::info("own fall: the engine took the essential flag off (time {}); put back", times);
+            log::warn("own fall: something took the record's essential flag off (time {}); put back", times);
     }
     else
-        log::info("own fall: essential flag on (health {:.0f})", Health(player));
+        log::info("own fall: essential flag on, on the player's record in memory (health {:.0f})", Health(player));
     SetFlag(player, true);
     g_owned = true;
 }
@@ -236,7 +285,7 @@ OwnFallEnd StepOwnFall(double now, const OwnFallLook &look)
     static bool saidNotOurs = false;
     const bool engineDown = EngineDown(player);
     if (engineDown && SwitchOn() && !down && !saidNotOurs)
-        log::info("own fall: the player is in bleedout but not by the own fall -- brawl quest running {}, "
+        log::info("own fall: the player is in bleedout but not by the own fall -- in a brawl {}, "
                   "beast form {}, death-alternative mod {}",
                   Brawling(), Beast(), AnyDeathModPresent());
     saidNotOurs = engineDown && !down;
@@ -258,8 +307,7 @@ OwnFallEnd StepOwnFall(double now, const OwnFallLook &look)
     {
         g_lastSaid = now;
         log::info("own fall: down {:.1f} s -- health {:.0f} (stands at {:.0f}), life state {}, essential {}, in "
-                  "combat {}, party fighting {}, a follower standing {}, helper {}, flag taken off by the engine {} "
-                  "time(s)",
+                  "combat {}, party fighting {}, a follower standing {}, helper {}, flag lost {} time(s)",
                   g_wait.Since(now), Health(player), look.threshold, LifeState(player), FlagSet(player),
                   player->IsInCombat(), look.partyFighting, look.followerStanding, look.helped,
                   g_engineCleared.load());
@@ -304,7 +352,7 @@ void SetOwnFallSwitch(bool on)
     g_switch = on && CurrentSettings().enabled;
     // Off asks the player lying there to die; on again before that is done takes it back.
     g_giveUp = !g_switch.load();
-    log::info("own fall: switch {}, brawl quest running {}", g_switch.load() ? "on" : "off", Brawling());
+    log::info("own fall: switch {}, in a brawl {}", g_switch.load() ? "on" : "off", Brawling());
 }
 
 void OwnFallAfterLoad()
@@ -314,9 +362,10 @@ void OwnFallAfterLoad()
     if (!player)
         return;
     // Read before the next frame puts ours back: what the save itself brought.
-    log::info("own fall: {}; the loaded player's essential flag is {}, life state {}, brawl quest running {}",
+    log::info("own fall: {}; the loaded player's record is essential {}, the actor {}, life state {}, in a brawl {} "
+              "(brawl quest enabled {})",
               SwitchOn() ? "on in this save" : "off in this save", FlagSet(player) ? "ON" : "off",
-              LifeState(player), Brawling());
+              ActorFlagSet(player) ? "ON" : "off", LifeState(player), Brawling(), g_brawl && g_brawl->IsEnabled());
 }
 
 } // namespace fhu::game
