@@ -112,6 +112,7 @@ HelpUpEnd AdvanceHelpUp(HelpUpState &state, const HelpUpSeen &seen, double now, 
         case ApproachEnd::Arrived:
             state.walking = false;
             state.clear = true;
+            state.inReach = true;
             state.deadline = now + (std::max)(style.maxSeconds, style.holdSeconds);
             state.lastStepAt = now;
             state.outOfCombatSince = -1.0;
@@ -145,6 +146,7 @@ HelpUpEnd AdvanceHelpUp(HelpUpState &state, const HelpUpSeen &seen, double now, 
     else if (state.clear)
         ++(seen.helperKnocked ? state.knocks : state.strays);
     state.clear = clear;
+    state.inReach = !(seen.distance > style.reach);
     state.lastStepAt = now;
     // The hair's breadth is for sums of half seconds that are not quite one.
     if (clear && state.held + 1e-9 >= style.holdSeconds)

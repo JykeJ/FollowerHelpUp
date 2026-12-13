@@ -112,6 +112,7 @@ struct HelpUpState
     int knocks{0};
     int strays{0};
     bool clear{true}; // the last step was a clear one
+    bool inReach{true}; // the last step found them within reach, knocked or not
 };
 
 // An attempt begun `distance` from the fallen. With `run`, and from further

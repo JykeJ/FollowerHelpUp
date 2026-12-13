@@ -26,9 +26,9 @@ enum class Glow : std::uint8_t
 [[nodiscard]] Glow GlowFor(NoHelp why) noexcept;
 [[nodiscard]] Glow GlowFor(HelpUpEnd end) noexcept;
 
-// Whether a help up glows gold on both now: the helper by the fallen, on
-// their feet and within reach -- the steps the ring fills on. Not on the way
-// over; let go on a knock or a step away, back on the next clear step.
+// Whether a help up glows gold on both now: the helper by the fallen, within
+// reach. Not on the way over; a knock does not let go (the ring shows that),
+// a step away does, and it comes back on the next step within reach.
 [[nodiscard]] bool HoldGlows(const HelpUpState &state) noexcept;
 
 // What has glowed already, so that a reason glows once and a follower does

@@ -26,7 +26,7 @@ Glow GlowFor(HelpUpEnd end) noexcept
 
 bool HoldGlows(const HelpUpState &state) noexcept
 {
-    return !state.walking && state.clear;
+    return !state.walking && state.inReach;
 }
 
 bool GlowMemory::ShouldGlow(ActorId fallen, ActorId helper, Glow glow, double now)
