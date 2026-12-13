@@ -59,6 +59,7 @@ class OwnFallWait
     double downSince_{-1.0};
     double calmSince_{-1.0};
     bool fought_{false}; // a fight went on at some point of this fall
+    bool calmStanding_{false}; // a follower stood all through this calm
     bool stood_{false};  // the stand-up was said: not again, and the cap still holds
     bool ended_{false};
 };

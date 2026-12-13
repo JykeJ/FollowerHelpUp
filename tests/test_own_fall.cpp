@@ -132,3 +132,25 @@ TEST_CASE("a stand-up that did not take is not asked again, and the cap still en
     REQUIRE(wait.Step(Calm(), kOwnFallMaxSeconds - 0.5) == OwnFallEnd::None);
     REQUIRE(wait.Step(Calm(), kOwnFallMaxSeconds) == OwnFallEnd::Die);
 }
+
+TEST_CASE("the whole party down when the fight ends is no win, even once the engine stands a follower up", "[ownfall]")
+{
+    // From play (2026-12-13 17:20): both followers went down, the enemies
+    // left the fallen, and the engine stood a follower up out of combat.
+    const OwnFallSeen wiped{.down = true, .partyFighting = true, .followerStanding = false};
+    OwnFallWait wait;
+    REQUIRE(wait.Step(Fighting(), 0.0) == OwnFallEnd::None);
+    REQUIRE(wait.Step(wiped, 8.0) == OwnFallEnd::None);
+    REQUIRE(wait.Step(Calm(false), 10.5) == OwnFallEnd::None);
+    REQUIRE(wait.Step(Calm(true), 14.0) == OwnFallEnd::None);
+    REQUIRE(wait.Step(Calm(true), 14.0 + kOwnFallCalmSeconds + 1.0) == OwnFallEnd::None);
+    REQUIRE(wait.Step(Calm(true), kOwnFallWaitSeconds) == OwnFallEnd::Die);
+
+    // A follower still on their feet as it ends is a win, as before.
+    OwnFallWait won;
+    REQUIRE(won.Step(Fighting(), 0.0) == OwnFallEnd::None);
+    REQUIRE(won.Step(wiped, 2.0) == OwnFallEnd::None);
+    REQUIRE(won.Step(Fighting(), 4.0) == OwnFallEnd::None);
+    REQUIRE(won.Step(Calm(true), 6.0) == OwnFallEnd::None);
+    REQUIRE(won.Step(Calm(true), 6.0 + kOwnFallCalmSeconds) == OwnFallEnd::StandUp);
+}
