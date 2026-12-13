@@ -248,27 +248,43 @@ bool RaisedThisFight(std::uint32_t targetId)
     return std::ranges::any_of(g_raised, [targetId](const Raised &r) { return r.targetId == targetId; });
 }
 
-// The look of it: a ring over the fallen, filling for the moment the helper
-// holds (game/HelpUpRing.h). Called once at the start, each tick while it
-// lasts, and once at the end, however it ended.
-void PresentHelpUpBegin(RE::Actor *helper, RE::Actor *target)
+// The look of it: one ring over the fallen, filling while anyone holds by
+// them (game/HelpUpRing.h). Called at the start of each attempt, each tick
+// while it lasts, and at its end, however it ended. The ring is the
+// fallen's: it shows the most any attempt for them has come to, and goes
+// only when the last of them is over.
+void PresentHelpUpBegin(RE::Actor *target)
 {
-    ShowHelpUpRing(helper, target);
+    ShowHelpUpRing(target);
 }
 void PresentHelpUpProgress(const Attempt &attempt, double now)
 {
-    UpdateHelpUpRing(attempt.helperId, HelpUpProgress(attempt.state, now, g_style),
-                     HelpUpFillRate(attempt.state, g_style));
+    float progress = HelpUpProgress(attempt.state, now, g_style);
+    float rate = HelpUpFillRate(attempt.state, g_style);
+    for (const Attempt &other : g_attempts)
+        if (&other != &attempt && other.targetId == attempt.targetId && !other.over)
+        {
+            progress = (std::max)(progress, HelpUpProgress(other.state, now, g_style));
+            rate = (std::max)(rate, HelpUpFillRate(other.state, g_style));
+        }
+    UpdateHelpUpRing(attempt.targetId, progress, rate);
 }
 // `stood`: the fallen is on their feet with the helper by them -- raised, or
 // up by themself in the middle of it. The ring closes before it goes, so
-// that standing up and a whole ring are seen together.
+// that standing up and a whole ring are seen together. Otherwise it goes
+// only if nobody else is helping them. `attempt` is over by now.
 void PresentHelpUpEnd(const Attempt &attempt, bool stood)
 {
     if (stood)
-        FinishHelpUpRing(attempt.helperId);
-    else
-        HideHelpUpRing(attempt.helperId);
+    {
+        FinishHelpUpRing(attempt.targetId);
+        return;
+    }
+    const bool others = std::ranges::any_of(g_attempts, [&](const Attempt &a) {
+        return &a != &attempt && a.targetId == attempt.targetId && !a.over;
+    });
+    if (!others)
+        HideHelpUpRing(attempt.targetId);
 }
 
 // The health at which the engine stands `target` up: the record's own where
@@ -512,6 +528,9 @@ bool Step(Attempt &attempt, double now)
         paid = RaiseUp(helper, target);
         if (paid.stood)
         {
+            // The ring closes first: the others' ends below leave a closing
+            // ring alone.
+            FinishHelpUpRing(attempt.targetId);
             // Raised: anyone else on their way to them, or by them, is done
             // too. A defeat mod keeps the player "down" a moment longer, and
             // the second helper must not raise them once more.
@@ -530,6 +549,7 @@ bool Step(Attempt &attempt, double now)
             // fights on a while before trying again, as after any attempt
             // that came to nothing.
             failed = true;
+            EmptyHelpUpRing(attempt.targetId);
         }
     }
     if (failed && g_style.restSeconds > 0.0)
@@ -579,7 +599,7 @@ void Begin(RE::Actor *helper, RE::Actor *target, float distance, double now)
     else
         log::info("help: {} helps {} up from {:.0f} away{}", NameAndId(helper), NameAndId(target), distance,
                   held || helper->IsPlayerRef() ? "" : " (no area to hold them there)");
-    PresentHelpUpBegin(helper, target);
+    PresentHelpUpBegin(target);
     // The ring as far as the fallen's time has come already.
     PresentHelpUpProgress(attempt, now);
     g_attempts.push_back(std::move(attempt));
@@ -845,6 +865,7 @@ void EndAllHelpUps(const char *why)
         KeepHoldGlow(attempt.targetGlow, target.get(), false, now);
         if (helper)
             ReleaseDraw(helper.get());
+        attempt.over = true;
         PresentHelpUpEnd(attempt, false);
         Report(attempt, helper.get(), target.get(), HelpUpEnd::Abandoned, now, Paid{});
     }

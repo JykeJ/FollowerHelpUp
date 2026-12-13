@@ -20,7 +20,10 @@ namespace
 namespace Im = ImGuiMCP;
 namespace Draw = ImGuiMCP::ImDrawListManager;
 
-// One ring: whose attempt, over whom, and how full. `at` is a point in the
+// One ring: over whom, and how full. There is one for a fallen however many
+// are helping them: the time stood by them is the fallen's (game/HelpUp.cpp),
+// and until 2026-12-13 each helper had a ring of their own, so two going to
+// the player drew two. `at` is a point in the
 // world over where the fallen is, and `x`, `y` where that point is on the
 // screen, both set on the game thread: the camera and the point are read in
 // the player's own update, each frame, as one consistent pair, and the
@@ -32,7 +35,7 @@ namespace Draw = ImGuiMCP::ImDrawListManager;
 // from tick to tick jumped and flickered (seen in play 2026-12-07).
 struct Ring
 {
-    std::uint32_t helperId{0};
+    std::uint32_t targetId{0};
     RE::ActorHandle target;
     RE::NiPoint3 at;
     // Where `at` is on the screen, 0 to 1 from the top left, and whether it
@@ -76,7 +79,7 @@ void NoteAny()
 {
     bool any = false;
     for (const Ring &ring : g_rings)
-        any = any || ring.helperId != 0;
+        any = any || ring.targetId != 0;
     g_any.store(any);
 }
 
@@ -129,7 +132,7 @@ void ProjectRings()
     auto *camera = CameraUnder(player ? player->cameraRoot.get() : nullptr);
     for (Ring &ring : g_rings)
     {
-        if (ring.helperId == 0)
+        if (ring.targetId == 0)
             continue;
         ring.onScreen = false;
         if (!camera)
@@ -166,7 +169,7 @@ void __stdcall Render()
     bool gone = false;
     for (Ring &ring : g_rings)
     {
-        if (ring.helperId == 0)
+        if (ring.targetId == 0)
             continue;
         ring.age += dt;
         float out = 1.0f;
@@ -241,47 +244,41 @@ void ProjectHelpUpRings()
     ProjectRings();
 }
 
-void ShowHelpUpRing(RE::Actor *helper, RE::Actor *target)
+void ShowHelpUpRing(RE::Actor *target)
 {
-    if (!helper || !target)
+    if (!target)
         return;
     std::lock_guard lock(g_lock);
-    const std::uint32_t id = helper->GetFormID();
+    const std::uint32_t id = target->GetFormID();
     Ring *slot = nullptr;
     for (Ring &ring : g_rings)
-        if (ring.helperId == id)
+        if (ring.targetId == id)
             slot = &ring;
+    // One is over them already, for another helper or an earlier attempt:
+    // it stays as it is, and what it shows is told by the next update.
+    if (slot && !slot->finishing)
+        return;
     if (!slot)
         for (Ring &ring : g_rings)
-            if (ring.helperId == 0)
+            if (ring.targetId == 0)
             {
                 slot = &ring;
                 break;
             }
     if (!slot)
         return;
-    // The same helper over the same one again (an attempt begun anew):
-    // the ring stays as it is and is only emptied, not drawn in afresh.
-    if (slot->helperId == id && slot->target == target->GetHandle() && !slot->finishing)
-    {
-        slot->progress = 0.0f;
-        slot->rate = 0.0f;
-        slot->since = 0.0f;
-        slot->drawn = 0.0f;
-        return;
-    }
     *slot = Ring{};
-    slot->helperId = id;
+    slot->targetId = id;
     slot->target = target->GetHandle();
     slot->at = PointOver(target);
     NoteAny();
 }
 
-void UpdateHelpUpRing(std::uint32_t helperId, float progress, float perSecond)
+void UpdateHelpUpRing(std::uint32_t targetId, float progress, float perSecond)
 {
     std::lock_guard lock(g_lock);
     for (Ring &ring : g_rings)
-        if (ring.helperId == helperId && helperId != 0 && !ring.finishing)
+        if (ring.targetId == targetId && targetId != 0 && !ring.finishing)
         {
             ring.progress = std::clamp(progress, 0.0f, 1.0f);
             ring.rate = (std::max)(0.0f, perSecond);
@@ -289,22 +286,36 @@ void UpdateHelpUpRing(std::uint32_t helperId, float progress, float perSecond)
         }
 }
 
-void FinishHelpUpRing(std::uint32_t helperId)
+void EmptyHelpUpRing(std::uint32_t targetId)
 {
     std::lock_guard lock(g_lock);
     for (Ring &ring : g_rings)
-        if (ring.helperId == helperId && helperId != 0 && !ring.finishing)
+        if (ring.targetId == targetId && targetId != 0 && !ring.finishing)
+        {
+            ring.progress = 0.0f;
+            ring.rate = 0.0f;
+            ring.since = 0.0f;
+            ring.drawn = 0.0f;
+        }
+}
+
+void FinishHelpUpRing(std::uint32_t targetId)
+{
+    std::lock_guard lock(g_lock);
+    for (Ring &ring : g_rings)
+        if (ring.targetId == targetId && targetId != 0 && !ring.finishing)
         {
             ring.finishing = true;
             ring.leaving = 0.0f;
         }
 }
 
-void HideHelpUpRing(std::uint32_t helperId)
+void HideHelpUpRing(std::uint32_t targetId)
 {
     std::lock_guard lock(g_lock);
+    // One that is closing goes by itself.
     for (Ring &ring : g_rings)
-        if (ring.helperId == helperId)
+        if (ring.targetId == targetId && targetId != 0 && !ring.finishing)
             ring = Ring{};
     NoteAny();
 }
