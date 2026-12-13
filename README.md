@@ -29,16 +29,20 @@ helped, and goes back to sleep.
    A stagger, a knockdown or a step too far stops the count. The count is the fallen's: a
    helper the fight pulls out of reach for 2 s is the helper no more, and whoever comes
    next goes on from where it was. While they hold there, within reach, they are covered:
-   **half of the health they lose is given back** to them.
+   **half of the health they lose is given back** to them. While a helper is by them the
+   fallen follower does not get up by themself: the game would otherwise stand them up with
+   next to no health before the count is through. The moment the helper is gone, it may again.
 5. The fallen stands with **30% of their health**. The helper pays **30% of their maximum
    stamina**. A line on the screen says who helped whom.
 
 With SKSE Menu Framework installed, a ring hangs over the place the fallen lies: empty
-while the helper runs over, filling during the 3 seconds they hold.
+while the helper runs over, filling during the 3 seconds they hold. One ring for a fallen,
+however many are helping them.
 
 **Glow.** While a help up holds, helper and fallen glow gold; it fades when the helper steps
 out of reach, or when the fallen stands. A follower who cannot go glows for a moment instead:
-green when too tired (not the stamina a raise costs), red when too hurt. Once for each reason,
+green when too tired (not the stamina a raise costs) or still resting after an attempt given
+up, red when too hurt. Once for each reason,
 never a light that stays on. The switch is *Followers glow* in the menu, on by default.
 
 The numbers that keep it from being a free revive:
@@ -114,6 +118,16 @@ order and what to set in it.
 
 With Death Alternative installed, a raised follower also has its Incapacitated debuff taken off, as
 its own revive spell does; with Acheron, its downed followers are raised through Acheron's rescue.
+
+## Known limits
+
+- A follower the fight drives off does not get to the fallen. The helper stays in combat and
+  the game's own combat AI moves them: under heavy blows it may hold them back, or send them
+  fleeing, and the attempt is given up. Two followers going to you at once is the answer for
+  now; a firmer push is planned.
+- With *Fall instead of dying*, a fall just after the last enemy died is a fall outside a
+  fight: death 3 s later.
+- Not tried in play yet: standing up from a healing spell, and drinking a potion while down.
 
 ## Run distance
 
