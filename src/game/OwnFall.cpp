@@ -246,7 +246,8 @@ void KeepHold(RE::PlayerCharacter *player, bool down)
                 log::warn("own fall: the no-recovery flag was taken off (time {}); put back", times);
         }
         else
-            log::info("own fall: holding the player down (no recovery, no saving)");
+            log::info("own fall: holding the player down (no recovery, no saving; save flags were {:#x})",
+                      CharGenFlags(player).underlying());
         flags.set(RE::Actor::BOOL_FLAGS::kNoBleedoutRecovery);
         g_holding = true;
     }
@@ -320,8 +321,13 @@ void KeepOwnFallFlag()
     if (!player)
         return;
     // Unticked while lying there by it: the fall ends the way a lost one does.
-    if (g_giveUp.exchange(false) && g_owned.load() && EngineDown(player) && !Brawling())
-        LetDie(player, "the own fall was switched off while down");
+    if (g_giveUp.exchange(false))
+    {
+        const bool owned = g_owned.load(), down = EngineDown(player), brawl = Brawling();
+        log::info("own fall: switched off -- flag ours {}, in bleedout {}, in a brawl {}", owned, down, brawl);
+        if (owned && down && !brawl)
+            LetDie(player, "the own fall was switched off while down");
+    }
     // Asked to die a second ago and still alive: the hard way, once.
     if (g_dying.load() && !player->IsDead() && !g_killedOnce.load() && SteadySeconds() - g_killedAt.load() >= 1.0)
     {
@@ -416,6 +422,9 @@ OwnFallEnd StepOwnFall(double now, const OwnFallLook &look)
 
 void OwnFallBeforeSave()
 {
+    // Saving should be off while held; should a save come all the same,
+    // nothing of the hold may go into it.
+    LetGo(Player(), "a save");
     if (g_owned.load())
     {
         TakeFlagOff("a save");
@@ -425,6 +434,8 @@ void OwnFallBeforeSave()
 
 void ReleaseOwnFallHold()
 {
+    // Not held again should the engine take a frame to stand them up.
+    g_healed = true;
     LetGo(Player(), "raised");
 }
 
@@ -459,10 +470,13 @@ void OwnFallAfterLoad()
     if (!player)
         return;
     // Read before the next frame puts ours back: what the save itself brought.
-    log::info("own fall: {}; the loaded player's record is essential {}, the actor {}, life state {}, in a brawl {} "
-              "(brawl quest enabled {})",
+    log::info("own fall: {}; the loaded player's record is essential {}, the actor {}, no-recovery {}, saving off {}, "
+              "life state {}, in a brawl {} (brawl quest enabled {})",
               SwitchOn() ? "on in this save" : "off in this save", FlagSet(player) ? "ON" : "off",
-              ActorFlagSet(player) ? "ON" : "off", LifeState(player), Brawling(), g_brawl && g_brawl->IsEnabled());
+              ActorFlagSet(player) ? "ON" : "off",
+              BoolFlags(player).all(RE::Actor::BOOL_FLAGS::kNoBleedoutRecovery) ? "ON" : "off",
+              CharGenFlags(player).all(RE::PlayerCharacter::ByCharGenFlag::kDisableSaving) ? "ON" : "off",
+              LifeState(player), Brawling(), g_brawl && g_brawl->IsEnabled());
 }
 
 } // namespace fhu::game

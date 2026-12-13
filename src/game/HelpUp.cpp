@@ -616,8 +616,12 @@ bool TickHelpUps(double now, const std::vector<RE::Actor *> &followers)
         OwnFallLook look;
         look.helped = BeingHelped(player->GetFormID());
         look.partyFighting = partyFighting;
-        look.followerStanding =
-            std::ranges::any_of(followers, [](RE::Actor *a) { return a && a->Is3DLoaded() && !Down(a); });
+        // Near the player only: one told to wait far off won nothing (seen
+        // 2026-12-13: "followers with the player: none" and yet "standing").
+        look.followerStanding = std::ranges::any_of(followers, [player](RE::Actor *a) {
+            return a && a->Is3DLoaded() && !Down(a) &&
+                   IsNearPlayer(player->GetPosition().GetDistance(a->GetPosition()));
+        });
         look.threshold = ThresholdOf(player);
         if (StepOwnFall(now, look) == OwnFallEnd::StandUp)
         {
