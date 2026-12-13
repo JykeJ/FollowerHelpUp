@@ -416,6 +416,21 @@ void Report(const Attempt &attempt, RE::Actor *helper, RE::Actor *target, HelpUp
               state);
 }
 
+// Another helper raised the one this attempt was for: over, with nothing
+// owed and no rest.
+void EndAlongside(Attempt &attempt, double now)
+{
+    const auto helper = attempt.helper.get();
+    const auto target = attempt.target.get();
+    attempt.over = true;
+    KeepHoldGlow(attempt.helperGlow, helper.get(), false, now);
+    KeepHoldGlow(attempt.targetGlow, target.get(), false, now);
+    if (helper)
+        ReleaseDraw(helper.get());
+    PresentHelpUpEnd(attempt, !attempt.state.walking);
+    Report(attempt, helper.get(), target.get(), HelpUpEnd::AlreadyUp, now, Paid{});
+}
+
 // One step of one attempt: true when it is over. Every way out of it lets
 // the helper's area go.
 bool Step(Attempt &attempt, double now)
@@ -497,6 +512,12 @@ bool Step(Attempt &attempt, double now)
         paid = RaiseUp(helper, target);
         if (paid.stood)
         {
+            // Raised: anyone else on their way to them, or by them, is done
+            // too. A defeat mod keeps the player "down" a moment longer, and
+            // the second helper must not raise them once more.
+            for (Attempt &other : g_attempts)
+                if (&other != &attempt && other.targetId == attempt.targetId && !other.over)
+                    EndAlongside(other, now);
             if (g_oncePerFight)
                 g_raised.push_back({attempt.targetId, -1.0});
             if (helper)
@@ -765,7 +786,8 @@ bool TickHelpUps(double now, const std::vector<RE::Actor *> &followers)
         if (const DownSince *fall = FallOf(a.targetId))
             a.state.held = (std::max)(a.state.held, fall->held);
     for (Attempt &a : g_attempts)
-        Step(a, now);
+        if (!a.over)
+            Step(a, now);
     std::erase_if(g_attempts, [](const Attempt &a) { return a.over; });
     for (DownSince &fall : g_downSince)
         fall.held = fall.heldNext;
