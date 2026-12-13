@@ -1,6 +1,7 @@
 #include "game/Menu.h"
 
 #include "core/Distances.h"
+#include "game/Glow.h"
 #include "game/Log.h"
 #include "game/PlayerDown.h"
 #include "game/Settings.h"
@@ -142,6 +143,47 @@ void __stdcall RenderCompatibility()
     }
 }
 
+// TEST BUILD: pick the glow of each colour, seen on the followers nearby
+// the moment it is picked. Goes once a pair is chosen.
+void RenderGlowColumn(Glow glow, const char *title, const char *note)
+{
+    Im::TextUnformatted(title);
+    Note(note);
+    const auto shaders = GlowShaders(glow);
+    const int chosen = ChosenGlowShader(glow);
+    for (std::size_t i = 0; i < shaders.size(); ++i)
+    {
+        Im::PushID(static_cast<int>(i) + (glow == Glow::Hurt ? 100 : 0));
+        if (Im::RadioButton(shaders[i].name, chosen == static_cast<int>(i)))
+        {
+            ChooseGlowShader(glow, static_cast<int>(i));
+            PreviewGlow(glow);
+            log::info("menu: glow test, {} shader {}", glow == Glow::Tired ? "green" : "red", shaders[i].name);
+        }
+        Im::PopID();
+    }
+    Im::PushID(glow == Glow::Hurt ? 201 : 200);
+    if (Im::Button("Show again"))
+        PreviewGlow(glow);
+    Im::PopID();
+}
+
+void __stdcall RenderGlowTest()
+{
+    bool on = GlowOn();
+    if (Im::Checkbox("Glow who cannot help", &on))
+    {
+        SetGlowOn(on);
+        log::info("menu: glow who cannot help: {}", on ? "on" : "off");
+    }
+    Note("Test build. A follower too tired to help someone up glows green once; too hurt, red once. "
+         "Choices last until the game is closed.");
+    Im::Separator();
+    RenderGlowColumn(Glow::Tired, "Too tired (green)", "Pick one: the followers nearby glow with it.");
+    Im::Separator();
+    RenderGlowColumn(Glow::Hurt, "Too hurt (red)", "Pick one: the followers nearby glow with it.");
+}
+
 } // namespace
 
 void InstallMenu()
@@ -156,6 +198,7 @@ void InstallMenu()
     SKSEMenuFramework::SetSection("Follower Help Up");
     SKSEMenuFramework::AddSectionItem("Settings", Render);
     SKSEMenuFramework::AddSectionItem("Compatibility", RenderCompatibility);
+    SKSEMenuFramework::AddSectionItem("Glow test", RenderGlowTest);
     log::info("menu: pages \"Follower Help Up / Settings\" and \"Compatibility\" registered with SKSE Menu Framework");
 }
 

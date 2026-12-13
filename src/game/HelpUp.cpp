@@ -3,9 +3,11 @@
 
 #include "core/Approach.h"
 #include "core/Choose.h"
+#include "core/Glow.h"
 #include "core/HelpUp.h"
 #include "game/Acheron.h"
 #include "game/CombatArea.h"
+#include "game/Glow.h"
 #include "game/HelpUpRing.h"
 #include "game/Log.h"
 #include "game/Party.h"
@@ -83,6 +85,9 @@ struct Unhelped
     std::string why;
 };
 std::vector<Unhelped> g_unhelped;
+
+// Who has glowed for whom (core/Glow.h): once a reason, no flicker.
+GlowMemory g_glows;
 
 struct Stat
 {
@@ -369,6 +374,10 @@ bool Step(Attempt &attempt, double now)
     }
     if (helper)
         ReleaseDraw(helper);
+    // Let go too hurt to go on: red, once.
+    if (const Glow glow = GlowFor(end); glow != Glow::None && helper && !helper->IsPlayerRef() &&
+                                        g_glows.ShouldGlow(attempt.targetId, attempt.helperId, glow, now))
+        FlashGlow(helper, glow);
     Paid paid;
     bool failed = RestsAfter(end);
     if (end == HelpUpEnd::Raised && target)
@@ -476,6 +485,13 @@ bool ChooseAndBegin(double now, const std::vector<RE::Actor *> &followers)
         const auto still = std::ranges::find(fallen, u.targetId, &FallenSeen::id);
         return still == fallen.end() || still->beingHelped;
     });
+    {
+        std::vector<ActorId> waiting;
+        for (const FallenSeen &f : fallen)
+            if (!f.beingHelped)
+                waiting.push_back(f.id);
+        g_glows.KeepOnly(waiting);
+    }
     for (std::size_t i = 0; i < fallen.size(); ++i)
         if (fallen[i].raisedThisFight && !fallen[i].beingHelped &&
             std::ranges::find(g_unhelped, fallen[i].id, &Unhelped::targetId) == g_unhelped.end())
@@ -550,6 +566,9 @@ bool ChooseAndBegin(double now, const std::vector<RE::Actor *> &followers)
         {
             const HelperSeen &helper = helpers[h];
             const NoHelp why = WhyNoHelp(helper, i, one.id, g_style.reach);
+            // Too tired or too hurt to come: a glow on them, once (core/Glow.h).
+            if (!able[h]->IsPlayerRef() && g_glows.ShouldGlow(one.id, helper.id, GlowFor(why), now))
+                FlashGlow(able[h], GlowFor(why));
             // Free to help, and sent to someone else who is down.
             const char *words = why == NoHelp::None ? "went to someone else" : ToString(why);
             std::string numbers;
@@ -639,6 +658,7 @@ void ResetHelpUps()
               g_style.bailHealth * 100.0f, g_style.restSeconds,
               g_oncePerFight ? "once a fight" : "as often as they fall");
     g_unhelped.clear();
+    g_glows.Clear();
 }
 
 } // namespace fhu::game
