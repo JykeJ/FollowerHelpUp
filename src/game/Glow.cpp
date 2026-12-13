@@ -24,6 +24,7 @@ constexpr unsigned int kGhostRed = 0x000FE68C; // GhostRedFXShader
 // for play to show.
 constexpr std::array kTiredShaders{
     GlowShader{"GhostRed made green (own texture)", kGhostRed, Recolour::Green},
+    GlowShader{"GhostRed copied, unchanged (check: should look red)", kGhostRed, Recolour::Same},
     GlowShader{"EnchArmorStaminaFXS", 0x00092DED, Recolour::None},
     GlowShader{"AdrenalineRushFXS", 0x0010F4A8, Recolour::None},
     GlowShader{"AbsorbGreenFXS", 0x000ABF07, Recolour::None},
@@ -99,7 +100,7 @@ struct Made
     RE::TESEffectShader *shader = nullptr;
     RE::TESEffectShader *from = nullptr;
 };
-std::array<Made, 3> g_made{}; // by Recolour
+std::array<Made, 4> g_made{}; // by Recolour
 
 RE::TESEffectShader *MakeCopy(RE::TESEffectShader *from, Recolour recolour)
 {
@@ -112,8 +113,9 @@ RE::TESEffectShader *MakeCopy(RE::TESEffectShader *from, Recolour recolour)
     for (RE::Color *c : {&d.fillTextureEffectColorKey1, &d.fillTextureEffectColorKey2, &d.fillTextureEffectColorKey3,
                          &d.edgeEffectColor, &d.colorKey1, &d.colorKey2, &d.colorKey3, &d.edgeColor})
         *c = Recoloured(*c, recolour);
-    made->fillTexture.textureName =
-        recolour == Recolour::Green ? "FollowerHelpUp\\GlowGreen.dds" : "FollowerHelpUp\\GlowGold.dds";
+    made->fillTexture.textureName = recolour == Recolour::Green  ? "FollowerHelpUp\\GlowGreen.dds"
+                                    : recolour == Recolour::Gold ? "FollowerHelpUp\\GlowGold.dds"
+                                                                 : from->fillTexture.textureName.c_str();
     made->particleShaderTexture.textureName = from->particleShaderTexture.textureName;
     made->holesTexture.textureName = from->holesTexture.textureName;
     made->membranePaletteTexture.textureName = from->membranePaletteTexture.textureName;
@@ -131,7 +133,10 @@ RE::TESEffectShader *ShaderFor(const GlowShader &glow)
     {
         made.shader = MakeCopy(from, glow.recolour);
         made.from = from;
-        log::info("glow: made {} from {:08X}: {}", glow.name, glow.formId, made.shader ? "done" : "FAILED");
+        log::info("glow: made {} from {:08X}: {}", glow.name, glow.formId,
+                  made.shader ? fmt::format("form id {:08X}, texture {}", made.shader->GetFormID(),
+                                            made.shader->fillTexture.textureName.c_str())
+                              : std::string{"FAILED"});
     }
     return made.shader;
 }

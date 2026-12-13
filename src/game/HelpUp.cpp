@@ -88,6 +88,9 @@ std::vector<Unhelped> g_unhelped;
 
 // Who has glowed for whom (core/Glow.h): once a reason, no flicker.
 GlowMemory g_glows;
+// TEST BUILD: the gold on the one down, apart, so that a glow on them as a
+// helper a moment ago does not hold it back.
+GlowMemory g_fallenGlows;
 
 struct Stat
 {
@@ -491,10 +494,11 @@ bool ChooseAndBegin(double now, const std::vector<RE::Actor *> &followers)
             if (!f.beingHelped)
                 waiting.push_back(f.id);
         g_glows.KeepOnly(waiting);
+        g_fallenGlows.KeepOnly(waiting);
         // TEST BUILD: the one down glows gold as they go down, and again
         // whenever they are left waiting once more.
         for (std::size_t i = 0; i < fallen.size(); ++i)
-            if (!fallen[i].beingHelped && g_glows.ShouldGlow(fallen[i].id, fallen[i].id, Glow::Fallen, now))
+            if (!fallen[i].beingHelped && g_fallenGlows.ShouldGlow(fallen[i].id, fallen[i].id, Glow::Fallen, now))
                 FlashGlow(down[i], Glow::Fallen);
     }
     for (std::size_t i = 0; i < fallen.size(); ++i)
@@ -664,6 +668,7 @@ void ResetHelpUps()
               g_oncePerFight ? "once a fight" : "as often as they fall");
     g_unhelped.clear();
     g_glows.Clear();
+    g_fallenGlows.Clear();
 }
 
 } // namespace fhu::game

@@ -21,7 +21,8 @@ enum class Recolour : unsigned char
 {
     None,
     Green,
-    Gold
+    Gold,
+    Same // TEST BUILD: copied, nothing changed -- whether a copy shows at all
 };
 
 struct GlowShader
