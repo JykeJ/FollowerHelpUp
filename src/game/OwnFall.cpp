@@ -434,11 +434,11 @@ OwnFallEnd StepOwnFall(double now, const OwnFallLook &look)
     {
         g_lastSaid = now;
         log::info("own fall: down {:.1f} s -- health {:.0f} (stands at {:.0f}), life state {}, essential {}, in "
-                  "combat {}, party fighting {}, a follower standing {}, every follower down {}, helper {}, flag "
-                  "lost {} time(s)",
+                  "combat {}, party fighting {}, a follower standing {}, every follower down {}, a helper by them "
+                  "{}, on the way {}, waited {:.1f} of {:.0f} s, flag lost {} time(s)",
                   g_wait.Since(now), Health(player), look.threshold, LifeState(player), FlagSet(player),
                   player->IsInCombat(), look.partyFighting, look.followerStanding, look.partyDown, look.helped,
-                  g_engineCleared.load());
+                  look.onTheWay, g_wait.Waited(), look.waitSeconds, g_engineCleared.load());
     }
     g_wasDown = down;
 
@@ -450,7 +450,7 @@ OwnFallEnd StepOwnFall(double now, const OwnFallLook &look)
     if (end == OwnFallEnd::Die)
         LetDie(player, g_wait.Death() == OwnFallDeath::Cap         ? "down for the longest a fall may last"
                        : g_wait.Death() == OwnFallDeath::PartyDown ? "every follower in the fight is down too"
-                                                                   : "nobody came in time");
+                                                                   : "nobody stood by them in time");
     else if (end == OwnFallEnd::StandUp)
         log::info("own fall: the fight is won and over -- the player stands up");
     return end;

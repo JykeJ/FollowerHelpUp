@@ -52,12 +52,31 @@ TEST_CASE("nobody came in time while the fight goes on: the player dies; a stand
     REQUIRE(fresh.Step(Fighting(), 10.0 + kOwnFallWaitSeconds - 0.5) == OwnFallEnd::None);
 }
 
-TEST_CASE("a helper on the way or by them holds the end off until they give up", "[ownfall]")
+TEST_CASE("only the time with nobody by them counts towards the end; a helper by them stops the clock", "[ownfall]")
 {
     OwnFallWait wait;
     REQUIRE(wait.Step(Fighting(), 0.0) == OwnFallEnd::None);
-    REQUIRE(wait.Step(Fighting(true), kOwnFallWaitSeconds + 3.0) == OwnFallEnd::None);
-    REQUIRE(wait.Step(Fighting(), kOwnFallWaitSeconds + 4.0) == OwnFallEnd::Die);
+    REQUIRE(wait.Step(Fighting(), 10.0) == OwnFallEnd::None);
+    // By them from 10 to 30: none of it counts.
+    REQUIRE(wait.Step(Fighting(true), 10.0) == OwnFallEnd::None);
+    REQUIRE(wait.Step(Fighting(true), 30.0) == OwnFallEnd::None);
+    REQUIRE(wait.Waited() == 10.0);
+    // Gone again: the clock goes on from 10, not from nothing.
+    REQUIRE(wait.Step(Fighting(), 30.0) == OwnFallEnd::None);
+    REQUIRE(wait.Step(Fighting(), 30.0 + kOwnFallWaitSeconds - 10.5) == OwnFallEnd::None);
+    REQUIRE(wait.Step(Fighting(), 30.0 + kOwnFallWaitSeconds - 10.0) == OwnFallEnd::Die);
+    REQUIRE(wait.Death() == OwnFallDeath::NobodyCame);
+}
+
+TEST_CASE("helpers who keep setting out and never arrive do not hold the end off", "[ownfall]")
+{
+    // From play (2026-12-13 19:42): one attempt after another, none reaching
+    // the player, and the wait never ran out -- 84 s down, to the cap. A
+    // helper only on the way is not `helped`.
+    OwnFallWait wait;
+    for (double t = 0.0; t < kOwnFallWaitSeconds - 1e-9; t += 0.5)
+        REQUIRE(wait.Step(Fighting(), t) == OwnFallEnd::None);
+    REQUIRE(wait.Step(Fighting(), kOwnFallWaitSeconds) == OwnFallEnd::Die);
 }
 
 TEST_CASE("however many helpers come and go, the player lies there no longer than the cap", "[ownfall]")

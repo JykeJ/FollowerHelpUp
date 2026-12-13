@@ -90,7 +90,8 @@ struct Pairing
 };
 
 // The pairs to begin now: the fallen marked `first` (the player) before
-// anyone else, then nearest first. A fallen takes one helper and a
+// anyone else (and to them a follower who has not just failed before one who
+// has), then nearest first. A fallen takes one helper and a
 // helper one fallen. A pair is possible when the fallen is neither raised
 // this fight nor being helped and has been down kHelpDelaySeconds, and the helper is able, in the fight, not
 // busy, not resting, has the stamina (neither asked of one going to the

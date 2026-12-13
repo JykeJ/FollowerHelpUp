@@ -16,7 +16,18 @@ OwnFallEnd OwnFallWait::Step(const OwnFallSeen &seen, double now) noexcept
         return OwnFallEnd::None;
     }
     if (downSince_ < 0.0)
+    {
         downSince_ = now;
+        lastAt_ = now;
+    }
+    // Held against the wait: the time since the last look, when nobody was
+    // by them then. A helper only on the way does not stop it -- one attempt
+    // after another that never arrived held the end off to the cap (seen
+    // 2026-12-13, 84 s down).
+    if (!lastHelped_)
+        waited_ += now - lastAt_;
+    lastAt_ = now;
+    lastHelped_ = seen.helped;
     if (ended_)
         return OwnFallEnd::None;
 
@@ -56,7 +67,7 @@ OwnFallEnd OwnFallWait::Step(const OwnFallSeen &seen, double now) noexcept
         stood_ = true;
         return OwnFallEnd::StandUp;
     }
-    if (seen.helped || won || lain < seen.waitSeconds)
+    if (seen.helped || won || waited_ + 1e-9 < seen.waitSeconds)
         return OwnFallEnd::None;
     return Die(OwnFallDeath::NobodyCame);
 }
@@ -80,6 +91,9 @@ void OwnFallWait::Forget() noexcept
     fought_ = false;
     calmStanding_ = false;
     partyDownSince_ = -1.0;
+    waited_ = 0.0;
+    lastAt_ = 0.0;
+    lastHelped_ = false;
     death_ = OwnFallDeath::None;
     stood_ = false;
     ended_ = false;

@@ -79,8 +79,8 @@ void __stdcall Render()
             log::info("menu: the player's own fall: {}", ownFall ? "on" : "off");
         }
         Note(fmt::format("A killing blow puts you down instead. A follower can help you up, a healing spell can, and "
-                         "you stand up once your followers win the fight. If nobody comes within {:.0f} s, or every follower "
-                         "in the fight is down too, you die. "
+                         "you stand up once your followers win the fight. With nobody standing by you for {:.0f} s in "
+                         "all, or every follower in the fight down too, you die. "
                          "Switching this off while down ends the fall.",
                          CurrentSettings().fallWaitSeconds));
     }
@@ -268,8 +268,8 @@ void __stdcall RenderBalance()
     if (!AnyDefeatModLoaded() && !AnyDeathModPresent())
     {
         done |= SecondsSlider("Fallen: wait for a helper",
-                              "With \"Fall instead of dying\": how long you lie there with nobody on the way before "
-                              "you die after all. Taken at once, even while you lie there.",
+                              "With \"Fall instead of dying\": how long you lie there with nobody by you before you "
+                              "die after all; the time a helper stands by you is not counted. Taken at once.",
                               b.fallWaitSeconds, 5.0, 60.0, /*whole*/ true);
         Im::Separator();
     }

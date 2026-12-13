@@ -357,3 +357,28 @@ TEST_CASE("to the player down a follower goes tired or resting; to a follower do
     HelperSeen far = Helper(kLydia, {3000.0f});
     REQUIRE(WhyNoHelp(far, 0, kPlayer, kHold, true) == NoHelp::TooFar);
 }
+
+TEST_CASE("to the player down, a follower who has not just failed goes before one who has, however near", "[choose]")
+{
+    // The user, 2026-12-13: Lydia went first, was held up by the enemies on
+    // her, and went again and again while Jenassa stood free. The next try is
+    // the other's.
+    constexpr ActorId kPlayer = 0x14;
+    FallenSeen player = Down(kPlayer);
+    player.first = true;
+    HelperSeen lydia = Helper(kLydia, {300.0f});
+    lydia.resting = true;
+    const HelperSeen jenassa = Helper(kJenassa, {900.0f});
+    REQUIRE(ChooseHelpers(std::vector{player}, std::vector{lydia, jenassa}, kHold) ==
+            std::vector<Pairing>{{kJenassa, kPlayer, 900.0f}});
+
+    // Nobody else able: the one who failed goes again at once.
+    HelperSeen far = Helper(kJenassa, {5000.0f});
+    REQUIRE(ChooseHelpers(std::vector{player}, std::vector{lydia, far}, kHold) ==
+            std::vector<Pairing>{{kLydia, kPlayer, 300.0f}});
+
+    // Neither having failed, the nearer goes, as ever.
+    lydia.resting = false;
+    REQUIRE(ChooseHelpers(std::vector{player}, std::vector{lydia, jenassa}, kHold) ==
+            std::vector<Pairing>{{kLydia, kPlayer, 300.0f}});
+}

@@ -80,8 +80,16 @@ NoHelp WhyNoHelp(const HelperSeen &helper, std::size_t fallenIndex, ActorId fall
 std::vector<Pairing> ChooseHelpers(std::span<const FallenSeen> fallen, std::span<const HelperSeen> helpers,
                                    float holdReach)
 {
-    // Every pair that could be begun, and whether its fallen goes first.
-    std::vector<std::pair<bool, Pairing>> possible;
+    // Every pair that could be begun: whether its fallen goes first, and
+    // whether its helper has just failed (resting -- which holds nobody back
+    // from the player, but lets another go before them).
+    struct Possible
+    {
+        bool first;
+        bool failed;
+        Pairing pair;
+    };
+    std::vector<Possible> possible;
     for (const HelperSeen &helper : helpers)
         for (std::size_t i = 0; i < fallen.size(); ++i)
         {
@@ -90,18 +98,21 @@ std::vector<Pairing> ChooseHelpers(std::span<const FallenSeen> fallen, std::span
             if (one.raisedThisFight || one.beingHelped || one.downFor + 1e-9 < kHelpDelaySeconds)
                 continue;
             if (WhyNoHelp(helper, i, one.id, holdReach, one.first) == NoHelp::None)
-                possible.push_back({one.first, {helper.id, one.id, helper.distanceTo[i]}});
+                possible.push_back({one.first, helper.resting, {helper.id, one.id, helper.distanceTo[i]}});
         }
 
-    std::ranges::sort(possible, [](const auto &x, const auto &y) {
-        const Pairing &a = x.second, &b = y.second;
-        return std::tie(y.first, a.distance, a.helper, a.fallen) < std::tie(x.first, b.distance, b.helper, b.fallen);
+    std::ranges::sort(possible, [](const Possible &x, const Possible &y) {
+        const Pairing &a = x.pair, &b = y.pair;
+        return std::tie(y.first, x.failed, a.distance, a.helper, a.fallen) <
+               std::tie(x.first, y.failed, b.distance, b.helper, b.fallen);
     });
 
-    // The player's pairs first, then the nearest; each side is promised once.
+    // The player's pairs first, of those the ones whose helper has not just
+    // failed, then the nearest; each side is promised once.
     std::vector<Pairing> chosen;
-    for (const auto &[first, pair] : possible)
+    for (const Possible &one : possible)
     {
+        const Pairing &pair = one.pair;
         const bool taken = std::ranges::any_of(
             chosen, [&](const Pairing &c) { return c.helper == pair.helper || c.fallen == pair.fallen; });
         if (!taken)

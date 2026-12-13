@@ -444,3 +444,41 @@ TEST_CASE("the player knocked down out of reach for long is not taken to have wa
     REQUIRE(AdvanceHelpUp(player, ByThem(), 7.0, style) == HelpUpEnd::None);
     REQUIRE(player.held == Catch::Approx(1.0));
 }
+
+TEST_CASE("a follower pulled out of reach and staying out is the helper no more, so another can come", "[helpup]")
+{
+    // From play (2026-12-13 19:42): Lydia held 2 s by the fallen player, the
+    // fight pulled her away, and the attempt sat paused for 18 s with nobody
+    // else allowed to come.
+    const HelpUpStyle style;
+    HelpUpState follower = BeginHelpUp(0.0, style);
+    const HelpUpSeen away = ByThem(style.reach + 50.0f);
+    REQUIRE(AdvanceHelpUp(follower, ByThem(), 2.0, style) == HelpUpEnd::None);
+    REQUIRE(AdvanceHelpUp(follower, away, 2.5, style) == HelpUpEnd::None);
+    REQUIRE(AdvanceHelpUp(follower, away, 2.0 + kStraySeconds - 0.5, style) == HelpUpEnd::None);
+    REQUIRE(AdvanceHelpUp(follower, away, 2.0 + kStraySeconds, style) == HelpUpEnd::Strayed);
+    // They fight on a moment before trying again: the next one goes first.
+    REQUIRE(RestsAfter(HelpUpEnd::Strayed));
+    REQUIRE(std::string(ToString(HelpUpEnd::Strayed)) != "?");
+}
+
+TEST_CASE("a follower back within reach in time goes on from where they were; a knock is not straying", "[helpup]")
+{
+    const HelpUpStyle style;
+    HelpUpState back = BeginHelpUp(0.0, style);
+    const HelpUpSeen away = ByThem(style.reach + 50.0f);
+    REQUIRE(AdvanceHelpUp(back, ByThem(), 2.0, style) == HelpUpEnd::None);
+    REQUIRE(AdvanceHelpUp(back, away, 2.0 + kStraySeconds - 0.5, style) == HelpUpEnd::None);
+    REQUIRE(AdvanceHelpUp(back, ByThem(), 4.0, style) == HelpUpEnd::None);
+    // What was held is kept, and the step back within reach adds to it.
+    REQUIRE(back.held == Catch::Approx(2.5));
+    // Out again: the time away is counted from nothing.
+    REQUIRE(AdvanceHelpUp(back, away, 4.0 + kStraySeconds - 0.5, style) == HelpUpEnd::None);
+
+    HelpUpState knocked = BeginHelpUp(0.0, style);
+    HelpUpSeen down = away;
+    down.helperKnocked = true;
+    REQUIRE(AdvanceHelpUp(knocked, ByThem(), 1.0, style) == HelpUpEnd::None);
+    for (double t = 1.5; t <= 8.0 + 1e-9; t += 0.5)
+        REQUIRE(AdvanceHelpUp(knocked, down, t, style) == HelpUpEnd::None);
+}

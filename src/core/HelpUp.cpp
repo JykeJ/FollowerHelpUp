@@ -61,13 +61,16 @@ const char *ToString(HelpUpEnd end) noexcept
         return "abandoned";
     case HelpUpEnd::WalkedAway:
         return "walked away";
+    case HelpUpEnd::Strayed:
+        return "pulled out of reach";
     }
     return "?";
 }
 
 bool RestsAfter(HelpUpEnd end) noexcept
 {
-    return end == HelpUpEnd::Timeout || end == HelpUpEnd::Unreached || end == HelpUpEnd::HelperHurt;
+    return end == HelpUpEnd::Timeout || end == HelpUpEnd::Unreached || end == HelpUpEnd::HelperHurt ||
+           end == HelpUpEnd::Strayed;
 }
 
 HelpUpState BeginHelpUp(double now, const HelpUpStyle &style, float distance, bool run, double maxWalkSeconds) noexcept
@@ -138,19 +141,19 @@ HelpUpEnd AdvanceHelpUp(HelpUpState &state, const HelpUpSeen &seen, double now, 
     // lost, counted once per break by what broke it. (Until 2026-12-11 a
     // break began the moment again from nothing, and a helper knocked two or
     // three times in a few seconds never got there.)
-    // The player helping walks where they like: out of reach on their feet
-    // for a while, they have walked off. Only a while -- a blow throws them
-    // back a step, often between two looks, and that is no walking off (seen
-    // 2026-12-13: 2.5 s held by Lydia lost to a troll's blow).
-    if (seen.helperLeavesWhenAway)
-    {
-        if (!(seen.distance > style.reach))
-            state.awayFor = 0.0;
-        else if (!seen.helperKnocked)
-            state.awayFor += (std::max)(0.0, now - state.lastStepAt);
-        if (state.awayFor + 1e-9 >= kWalkAwaySeconds)
-            return HelpUpEnd::WalkedAway;
-    }
+    // Out of reach on their feet for a while, the helper is one no more. The
+    // player walks where they like and has walked off; a follower was pulled
+    // away by the fight, and another may come in their place (seen 2026-12-13:
+    // Lydia pulled from the fallen player, 18 s of nobody coming). Only after
+    // a while -- a blow throws one back a step, often between two looks (seen
+    // the same day: 2.5 s held by Lydia lost to a troll's blow) -- and the
+    // time knocked about is not counted.
+    if (!(seen.distance > style.reach))
+        state.awayFor = 0.0;
+    else if (!seen.helperKnocked)
+        state.awayFor += (std::max)(0.0, now - state.lastStepAt);
+    if (state.awayFor + 1e-9 >= (seen.helperLeavesWhenAway ? kWalkAwaySeconds : kStraySeconds))
+        return seen.helperLeavesWhenAway ? HelpUpEnd::WalkedAway : HelpUpEnd::Strayed;
     const bool clear = !seen.helperKnocked && !(seen.distance > style.reach);
     if (clear)
         state.held += (std::max)(0.0, now - state.lastStepAt);

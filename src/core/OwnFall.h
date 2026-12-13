@@ -15,8 +15,8 @@ namespace fhu
 // and not in a beast form (a werewolf or a vampire lord has no bleedout).
 [[nodiscard]] bool OwnFallOn(bool switchOn, bool defeatMod, bool brawl, bool beast) noexcept;
 
-// How long the player may lie there with no helper on the way or by them
-// before they die after all. A follower runs over and stands by them for 3 s
+// How long the player may lie there with no helper by them before they die
+// after all: the time a helper stands by them is not counted. A follower runs over and stands by them for 3 s
 // in a usual fall; this leaves room for one who must come from afar.
 inline constexpr double kOwnFallWaitSeconds = 20.0;
 // However many helpers come and go, never longer than this (Last Man
@@ -33,7 +33,7 @@ inline constexpr double kOwnFallWipeSeconds = 2.0;
 struct OwnFallSeen
 {
     bool down{false};             // the player lies in bleedout by the own fall
-    bool helped{false};           // a helper is on the way or by them
+    bool helped{false};           // a helper is by them, within reach (one only on the way is not)
     bool partyFighting{false};    // the player or a follower is in combat
     bool followerStanding{false}; // a follower nearby is on their feet
     bool partyDown{false};        // a follower in bleedout, and none of those in the fight on their feet
@@ -71,6 +71,12 @@ class OwnFallWait
         return death_;
     }
 
+    // How long of it nobody has been by them: what is held against the wait.
+    [[nodiscard]] double Waited() const noexcept
+    {
+        return waited_;
+    }
+
     // How long the player has lain there, by `now`; 0 when not down.
     [[nodiscard]] double Since(double now) const noexcept;
 
@@ -87,6 +93,9 @@ class OwnFallWait
     bool stood_{false};  // the stand-up was said: not again, and the cap still holds
     bool ended_{false};
     double partyDownSince_{-1.0};
+    double waited_{0.0};
+    double lastAt_{0.0};
+    bool lastHelped_{false};
     OwnFallDeath death_{OwnFallDeath::None};
 };
 

@@ -196,6 +196,14 @@ bool BeingHelped(std::uint32_t targetId)
     return std::ranges::any_of(g_attempts, [targetId](const Attempt &a) { return a.targetId == targetId; });
 }
 
+// A helper stands by them, within reach: not one only on the way.
+bool HelperBy(std::uint32_t targetId)
+{
+    return std::ranges::any_of(g_attempts, [targetId](const Attempt &a) {
+        return a.targetId == targetId && !a.state.walking && a.state.inReach;
+    });
+}
+
 bool Resting(std::uint32_t helperId, double now)
 {
     return std::ranges::any_of(g_rests,
@@ -361,11 +369,24 @@ void Report(const Attempt &attempt, RE::Actor *helper, RE::Actor *target, HelpUp
                           : fmt::format("held by them, but they did NOT stand ({}) -- not counted, no stamina taken",
                                         numbers);
     }
-    log::info("help: {} -> {}: {} in {:.2f} s, {:.1f} s of it by them; knocked {}, out of reach {}{}",
+    // An attempt that got nowhere: how the helper stands, to say why.
+    std::string state;
+    if (helper && (end == HelpUpEnd::Timeout || end == HelpUpEnd::Unreached || end == HelpUpEnd::Strayed))
+    {
+        const Stat health = ReadStat(helper, RE::ActorValue::kHealth);
+        const Stat stamina = ReadStat(helper, RE::ActorValue::kStamina);
+        const auto *combat = helper->GetActorRuntimeData().combatController;
+        state = fmt::format("; the helper {:.0f} away, health {:.0f}%, stamina {:.0f}%, in combat {}, fleeing {}",
+                            attempt.lastDistance, health.max > 0.0f ? health.current / health.max * 100.0f : 0.0f,
+                            stamina.max > 0.0f ? stamina.current / stamina.max * 100.0f : 0.0f, helper->IsInCombat(),
+                            combat ? (combat->IsFleeing() ? "true" : "false") : "unknown");
+    }
+    log::info("help: {} -> {}: {} in {:.2f} s, {:.1f} s of it by them; knocked {}, out of reach {}{}{}",
               NameOrId(helper, attempt.helperId), NameOrId(target, attempt.targetId), what,
               now - attempt.state.startedAt, attempt.state.held, attempt.state.knocks, attempt.state.strays,
               attempt.shielded > 0.0f ? fmt::format("; {:.0f} health given back to the helper", attempt.shielded)
-                                      : std::string{});
+                                      : std::string{},
+              state);
 }
 
 // One step of one attempt: true when it is over. Every way out of it lets
@@ -686,7 +707,8 @@ bool TickHelpUps(double now, const std::vector<RE::Actor *> &followers)
     if (player)
     {
         OwnFallLook look;
-        look.helped = BeingHelped(player->GetFormID());
+        look.helped = HelperBy(player->GetFormID());
+        look.onTheWay = BeingHelped(player->GetFormID());
         look.partyFighting = partyFighting;
         // Near the player only: one told to wait far off won nothing (seen
         // 2026-12-13: "followers with the player: none" and yet "standing").
