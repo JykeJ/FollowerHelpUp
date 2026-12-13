@@ -10,9 +10,6 @@
 namespace RE
 {
 class Actor;
-class ShaderReferenceEffect;
-template <class T>
-class NiPointer;
 }
 
 namespace fhu::game
@@ -52,11 +49,14 @@ void FlashGlow(RE::Actor *actor, Glow glow, bool always = false, float seconds =
 
 // The gold of a help up on `actor` (the helper or the one they raise): kept
 // on while `on`, started again if it ended (a save ends it), and let fade
-// when not -- `effect` is the one on them now, or empty. Game thread; the
-// player too.
-void KeepHoldGlow(RE::NiPointer<RE::ShaderReferenceEffect> &effect, RE::Actor *actor, bool on);
+// when not. Game thread; the player too.
+struct HoldGlow
+{
+    double startedAt{-1.0}; // when it was last put on; -1 while it is not
+};
+void KeepHoldGlow(HoldGlow &glow, RE::Actor *actor, bool on, double now);
 
-// TEST BUILD: each tick, for the log -- the gold let go, and when it ended.
+// TEST BUILD: each tick -- a gold that outlives its lifetime is ended, and said.
 void TickGlows();
 
 // From the menu's thread: the glow, played on every follower nearby, to see it.

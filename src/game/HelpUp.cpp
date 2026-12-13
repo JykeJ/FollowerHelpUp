@@ -56,8 +56,8 @@ struct Attempt
     float lastHealth = -1.0f;
     float shielded = 0.0f;
     // The gold on each of them while the moment by them adds up (game/Glow.h).
-    RE::NiPointer<RE::ShaderReferenceEffect> helperGlow;
-    RE::NiPointer<RE::ShaderReferenceEffect> targetGlow;
+    HoldGlow helperGlow;
+    HoldGlow targetGlow;
 };
 
 // Game thread, all of it; nothing here outlives a load (ResetHelpUps).
@@ -369,8 +369,8 @@ bool Step(Attempt &attempt, double now)
     attempt.lastHealth = attempt.state.walking ? -1.0f : health.current;
     // Gold on both while it adds up; fading on a knock, a step away, or the end.
     const bool glowing = end == HelpUpEnd::None && HoldGlows(attempt.state);
-    KeepHoldGlow(attempt.helperGlow, helper, glowing);
-    KeepHoldGlow(attempt.targetGlow, target, glowing);
+    KeepHoldGlow(attempt.helperGlow, helper, glowing, now);
+    KeepHoldGlow(attempt.targetGlow, target, glowing, now);
     if (end == HelpUpEnd::None)
     {
         // Kept aimed: put back if anything turned it off.
@@ -640,8 +640,8 @@ void EndAllHelpUps(const char *why)
     {
         const auto helper = attempt.helper.get();
         const auto target = attempt.target.get();
-        KeepHoldGlow(attempt.helperGlow, helper.get(), false);
-        KeepHoldGlow(attempt.targetGlow, target.get(), false);
+        KeepHoldGlow(attempt.helperGlow, helper.get(), false, now);
+        KeepHoldGlow(attempt.targetGlow, target.get(), false, now);
         if (helper)
             ReleaseDraw(helper.get());
         PresentHelpUpEnd(attempt, false);
