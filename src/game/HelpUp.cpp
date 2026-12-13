@@ -269,7 +269,7 @@ Paid RaiseUp(RE::Actor *helper, RE::Actor *target)
         paid.daymoylLifted = LiftDaymoylHold(target);
         // The own fall holds the player down; the raise is ours to give.
         if (target->IsPlayerRef())
-            ReleaseOwnFallHold();
+            ReleaseOwnFallHold(health.current + paid.health);
         if (auto *owner = target->AsActorValueOwner(); owner && paid.health > 0.0f)
             owner->RestoreActorValue(RE::ActorValue::kHealth, paid.health);
         if (AcheronDefeated(target))

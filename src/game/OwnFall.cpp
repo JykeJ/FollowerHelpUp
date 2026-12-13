@@ -66,6 +66,13 @@ std::atomic<int> g_holdLost{0};
 std::atomic<float> g_standsAt{1.0e9f};
 // Let go for a heal this fall: not held again until they are up.
 std::atomic<bool> g_healed{false};
+// Standing up from the engine's bleedout, the player is healed to full by
+// the engine itself, a follower is not (seen 2026-12-13: raised to 113,
+// 376 of 376 half a second later). For a while after our raise, health
+// above what the raise gave is taken back, once.
+std::atomic<float> g_keepTo{-1.0f};
+std::atomic<double> g_keepUntil{0.0}; // steady clock
+constexpr double kKeepSeconds = 2.0;
 
 OwnFallWait g_wait;
 bool g_wasDown{false};
@@ -214,6 +221,29 @@ void LetGo(RE::PlayerCharacter *player, const char *why)
         log::info("own fall: hold off and saving allowed again ({})", why);
 }
 
+// Just up from our raise or a heal: the engine's full heal taken back to
+// what was given, once; nothing after the window, nor while still down.
+void KeepRaisedHealth(RE::PlayerCharacter *player)
+{
+    const float keepTo = g_keepTo.load();
+    if (keepTo < 0.0f)
+        return;
+    if (SteadySeconds() > g_keepUntil.load() || player->IsDead())
+    {
+        g_keepTo = -1.0f;
+        return;
+    }
+    if (EngineDown(player))
+        return;
+    const float health = Health(player);
+    if (health <= keepTo + 1.0f)
+        return;
+    if (auto *owner = player->AsActorValueOwner())
+        owner->DamageActorValue(RE::ActorValue::kHealth, health - keepTo);
+    log::info("own fall: the engine healed the player to {:.0f} on standing; taken back to {:.0f}", health, keepTo);
+    g_keepTo = -1.0f;
+}
+
 // While down by the own fall: held there and no saving; otherwise let go.
 void KeepHold(RE::PlayerCharacter *player, bool down)
 {
@@ -233,6 +263,8 @@ void KeepHold(RE::PlayerCharacter *player, bool down)
         log::info("own fall: healed to {:.0f} (stands at {:.0f}) -- the engine may stand them up", Health(player),
                   g_standsAt.load());
         g_healed = true;
+        g_keepTo = Health(player);
+        g_keepUntil = SteadySeconds() + kKeepSeconds;
         LetGo(player, "healed");
         return;
     }
@@ -336,6 +368,7 @@ void KeepOwnFallFlag()
         player->KillImmediate();
     }
     KeepHold(player, PlayerDownByOwnFall() && !g_dying.load());
+    KeepRaisedHealth(player);
     if (!FlagWanted())
     {
         TakeFlagOff(g_dying.load() ? "letting the player die" : "the own fall is off");
@@ -432,10 +465,14 @@ void OwnFallBeforeSave()
     }
 }
 
-void ReleaseOwnFallHold()
+void ReleaseOwnFallHold(float standWith)
 {
+    if (!PlayerDownByOwnFall())
+        return;
     // Not held again should the engine take a frame to stand them up.
     g_healed = true;
+    g_keepTo = standWith;
+    g_keepUntil = SteadySeconds() + kKeepSeconds;
     LetGo(Player(), "raised");
 }
 
@@ -446,6 +483,7 @@ void OwnFallBeforeLoad()
     LetGo(Player(), "a load");
     g_standsAt = 1.0e9f;
     g_healed = false;
+    g_keepTo = -1.0f;
     g_holdLost = 0;
     TakeFlagOff("a load");
     g_saved = false;
@@ -472,7 +510,10 @@ void OwnFallAfterLoad()
     // Read before the next frame puts ours back: what the save itself brought.
     log::info("own fall: {}; the loaded player's record is essential {}, the actor {}, no-recovery {}, saving off {}, "
               "life state {}, in a brawl {} (brawl quest enabled {})",
-              SwitchOn() ? "on in this save" : "off in this save", FlagSet(player) ? "ON" : "off",
+              !SwitchOn()             ? "off in this save"
+              : AnyDeathModPresent() ? "on in this save but OFF: a death-alternative mod is installed"
+                                     : "on in this save",
+              FlagSet(player) ? "ON" : "off",
               ActorFlagSet(player) ? "ON" : "off",
               BoolFlags(player).all(RE::Actor::BOOL_FLAGS::kNoBleedoutRecovery) ? "ON" : "off",
               CharGenFlags(player).all(RE::PlayerCharacter::ByCharGenFlag::kDisableSaving) ? "ON" : "off",
