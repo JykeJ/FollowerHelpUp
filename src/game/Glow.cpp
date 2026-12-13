@@ -3,6 +3,7 @@
 #include "game/Log.h"
 #include "game/Party.h"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <vector>
@@ -46,8 +47,19 @@ constexpr std::array kHurtShaders{
     GlowShader{"BerserkerFXS", 0x000FD7D9, Recolour::None},
     GlowShader{"LifeDetectedEnemy", 0x000DC209, Recolour::None},
 };
+// TEST BUILD: the gold as it is, and others, each changed in one way.
 constexpr std::array kLiftingShaders{
-    GlowShader{"GhostRed made gold (own texture)", kGhostRed, Recolour::Gold},
+    GlowShader{"Gold, as now", kGhostRed, Recolour::Gold},
+    GlowShader{"Gold, brighter", kGhostRed, Recolour::Gold, {.bright = 1.6f}},
+    GlowShader{"Gold, dimmer", kGhostRed, Recolour::Gold, {.bright = 0.6f}},
+    GlowShader{"Sun: pale yellow, bright", kGhostRed, Recolour::Gold,
+               {.texture = "FollowerHelpUp\\GlowGoldSun.dds", .rgb = 0xFFE182, .bright = 1.3f}},
+    GlowShader{"Amber: deep, warm", kGhostRed, Recolour::Gold,
+               {.texture = "FollowerHelpUp\\GlowGoldAmber.dds", .rgb = 0xD27819}},
+    GlowShader{"Champagne: pale, soft", kGhostRed, Recolour::Gold,
+               {.texture = "FollowerHelpUp\\GlowGoldPale.dds", .rgb = 0xEBD7A0, .bright = 0.8f}},
+    GlowShader{"Gold, slow breathing", kGhostRed, Recolour::Gold, {.pulse = 0.4f, .pulseHz = 0.8f}},
+    GlowShader{"Gold, strong edge", kGhostRed, Recolour::Gold, {.rim = 2.0f}},
 };
 
 std::atomic<int> g_tired{0};
@@ -98,14 +110,24 @@ RE::Color Recoloured(const RE::Color &c, Recolour recolour)
     return out;
 }
 
-// The copies, made the first time each is wanted, on the game thread, and
-// kept until the game is closed. Never in a save (ForgetGlowsBeforeSave).
+// The copies, one for each shader listed, made the first time each is
+// wanted, on the game thread, and kept until the game is closed. Never in a
+// save (ForgetGlowsBeforeSave).
 struct Made
 {
+    const GlowShader *glow = nullptr;
     RE::TESEffectShader *shader = nullptr;
     RE::TESEffectShader *from = nullptr;
 };
-std::array<Made, 4> g_made{}; // by Recolour
+std::vector<Made> g_made;
+
+// Whether `shader` is one of our golds, whichever is chosen now.
+bool IsOurGold(const RE::TESEffectShader *shader)
+{
+    return shader && std::ranges::any_of(g_made, [shader](const Made &m) {
+               return m.shader == shader && m.glow->recolour == Recolour::Gold;
+           });
+}
 
 // TEST BUILD: whose gold was let go, and when, by the mod's own clock: a
 // moment later any of it still on is ended, and said -- in case the cut
@@ -118,8 +140,47 @@ struct LetGo
 std::vector<LetGo> g_letGo;
 constexpr double kLetGoCheck = 2.0;
 
-RE::TESEffectShader *MakeCopy(RE::TESEffectShader *from, Recolour recolour)
+RE::Color FromRgb(unsigned int rgb)
 {
+    RE::Color c;
+    c.red = static_cast<std::uint8_t>(rgb >> 16);
+    c.green = static_cast<std::uint8_t>(rgb >> 8);
+    c.blue = static_cast<std::uint8_t>(rgb);
+    c.alpha = 255;
+    return c;
+}
+
+// A quarter of the way to white.
+RE::Color Lighter(RE::Color c)
+{
+    for (std::uint8_t *v : {&c.red, &c.green, &c.blue})
+        *v = static_cast<std::uint8_t>(*v + (255 - *v) / 4);
+    return c;
+}
+
+// TEST BUILD: what a copied shader starts from, so that a gold that looks
+// like another says why.
+void SayShaderData(const RE::TESEffectShader *from)
+{
+    const auto &d = from->data;
+    const auto rgb = [](const RE::Color &c) { return fmt::format("{:02X}{:02X}{:02X}", c.red, c.green, c.blue); };
+    log::info("glow: {:08X} as it is: fill {} keys {}/{}/{} scale {:.2f}/{:.2f}/{:.2f} alpha full {:.2f} kept {:.2f} "
+              "pulse {:.2f} at {:.2f}; edge {} alpha full {:.2f} kept {:.2f} falloff {:.2f}; colour scale {:.2f}; "
+              "flags {:08X}",
+              from->GetFormID(), from->fillTexture.textureName.c_str(), rgb(d.fillTextureEffectColorKey1),
+              rgb(d.fillTextureEffectColorKey2), rgb(d.fillTextureEffectColorKey3),
+              d.fillTextureEffectColorKeyScaleTimeColorKey1Scale, d.fillTextureEffectColorKeyScaleTimeColorKey2Scale,
+              d.fillTextureEffectColorKeyScaleTimeColorKey3Scale, d.fillTextureEffectFullAlphaRatio,
+              d.fillTextureEffectPersistentAlphaRatio, d.fillTextureEffectAlphaPulseAmplitude,
+              d.fillTextureEffectAlphaPulseFrequency, rgb(d.edgeEffectColor), d.edgeEffectFullAlphaRatio,
+              d.edgeEffectPersistentAlphaRatio, d.edgeEffectFallOff, d.colorScale,
+              static_cast<std::uint32_t>(d.flags.underlying()));
+}
+
+RE::TESEffectShader *MakeCopy(RE::TESEffectShader *from, const GlowShader &glow)
+{
+    const Recolour recolour = glow.recolour;
+    const GoldLook &look = glow.look;
     auto *factory = RE::IFormFactory::GetConcreteFormFactoryByType<RE::TESEffectShader>();
     auto *made = factory ? factory->Create() : nullptr;
     if (!made)
@@ -127,11 +188,29 @@ RE::TESEffectShader *MakeCopy(RE::TESEffectShader *from, Recolour recolour)
     made->data = from->data;
     auto &d = made->data;
     for (RE::Color *c : {&d.fillTextureEffectColorKey1, &d.fillTextureEffectColorKey2, &d.fillTextureEffectColorKey3,
-                         &d.edgeEffectColor, &d.colorKey1, &d.colorKey2, &d.colorKey3, &d.edgeColor})
-        *c = Recoloured(*c, recolour);
-    made->fillTexture.textureName = recolour == Recolour::Green  ? "FollowerHelpUp\\GlowGreen.dds"
-                                    : recolour == Recolour::Gold ? "FollowerHelpUp\\GlowGold.dds"
-                                                                 : from->fillTexture.textureName.c_str();
+                         &d.colorKey1, &d.colorKey2, &d.colorKey3})
+        *c = look.rgb != 0 ? FromRgb(look.rgb) : Recoloured(*c, recolour);
+    for (RE::Color *c : {&d.edgeEffectColor, &d.edgeColor})
+        *c = look.rgb != 0 ? Lighter(FromRgb(look.rgb)) : Recoloured(*c, recolour);
+    made->fillTexture.textureName = look.texture                 ? look.texture
+                                    : recolour == Recolour::Green ? "FollowerHelpUp\\GlowGreen.dds"
+                                    : recolour == Recolour::Gold  ? "FollowerHelpUp\\GlowGold.dds"
+                                                                  : from->fillTexture.textureName.c_str();
+    // Stronger or fainter: the colour and how opaque it is, together.
+    for (float *v : {&d.fillTextureEffectColorKeyScaleTimeColorKey1Scale,
+                     &d.fillTextureEffectColorKeyScaleTimeColorKey2Scale,
+                     &d.fillTextureEffectColorKeyScaleTimeColorKey3Scale, &d.fillTextureEffectFullAlphaRatio,
+                     &d.fillTextureEffectPersistentAlphaRatio, &d.colorScale})
+        *v *= look.bright;
+    for (float *v : {&d.edgeEffectFullAlphaRatio, &d.edgeEffectPersistentAlphaRatio})
+        *v *= look.bright * look.rim;
+    if (look.pulse > 0.0f)
+    {
+        d.fillTextureEffectAlphaPulseAmplitude = look.pulse;
+        d.fillTextureEffectAlphaPulseFrequency = look.pulseHz;
+        d.edgeEffectAlphaPulseAmplitude = look.pulse;
+        d.edgeEffectAlphaPulseFrequency = look.pulseHz;
+    }
     // The gold comes on and fades softly: it stays on for as long as a help
     // up holds, and is let go by a knock.
     if (recolour == Recolour::Gold)
@@ -153,11 +232,13 @@ RE::TESEffectShader *ShaderFor(const GlowShader &glow)
     auto *from = RE::TESForm::LookupByID<RE::TESEffectShader>(glow.formId);
     if (!from || glow.recolour == Recolour::None)
         return from;
-    Made &made = g_made[static_cast<std::size_t>(glow.recolour)];
-    if (!made.shader)
+    auto known = std::ranges::find(g_made, &glow, &Made::glow);
+    if (known != g_made.end())
+        return known->shader;
+    if (g_made.empty())
+        SayShaderData(from);
+    Made &made = g_made.emplace_back(Made{&glow, MakeCopy(from, glow), from});
     {
-        made.shader = MakeCopy(from, glow.recolour);
-        made.from = from;
         log::info("glow: made {} from {:08X}: {}", glow.name, glow.formId,
                   made.shader ? fmt::format("form id {:08X}, texture {}", made.shader->GetFormID(),
                                             made.shader->fillTexture.textureName.c_str())
@@ -246,11 +327,10 @@ template <class F>
 void ForEachGoldOn(RE::Actor *actor, F &&each)
 {
     auto *lists = RE::ProcessLists::GetSingleton();
-    auto *gold = g_made[static_cast<std::size_t>(Recolour::Gold)].shader;
-    if (!lists || !gold || !actor)
+    if (!lists || !actor)
         return;
     lists->ForEachShaderEffect([&](RE::ShaderReferenceEffect *effect) {
-        if (effect && effect->effectData == gold && effect->target.get().get() == actor)
+        if (effect && IsOurGold(effect->effectData) && effect->target.get().get() == actor)
             each(*effect);
         return RE::BSContainer::ForEachResult::kContinue;
     });
@@ -311,8 +391,8 @@ void KeepHoldGlow(HoldGlow &glow, RE::Actor *actor, bool on, double now)
     actor->ApplyEffectShader(shader, kHoldSeconds);
     int found = 0;
     ForEachGoldOn(actor, [&](RE::ShaderReferenceEffect &effect) { found += Lasting(effect) ? 1 : 0; });
-    log::info("glow: gold on {}{}; found among the game's effects: {}", NameAndId(actor),
-              glow.startedAt >= 0.0 ? " again (the last one ended)" : "", found);
+    log::info("glow: gold on {}{} ({}); found among the game's effects: {}", NameAndId(actor),
+              glow.startedAt >= 0.0 ? " again (the last one ended)" : "", chosen->name, found);
     glow.startedAt = now;
     glow.seen = found != 0;
 }
@@ -349,7 +429,12 @@ void PreviewGlow(Glow glow)
         return;
     tasks->AddTask([glow] {
         for (RE::Actor *actor : PartyNearby())
+        {
+            // One gold at a time: the last one shown ends, or they blend.
+            if (glow == Glow::Lifting)
+                ForEachGoldOn(actor, [](RE::ShaderReferenceEffect &effect) { effect.finished = true; });
             FlashGlow(actor, glow, /*always*/ true, kPreviewSeconds);
+        }
     });
 }
 

@@ -185,7 +185,8 @@ void __stdcall RenderGlowTest()
     RenderGlowColumn(Glow::Hurt, "Too hurt (red)", "Pick one: the followers nearby glow with it.");
     Im::Separator();
     RenderGlowColumn(Glow::Lifting, "Helping up (gold)",
-                     "Helper and fallen glow with it while the ring fills; it fades on a knock or a step away.");
+                     "Pick one: the followers nearby glow with it for 5 s. Helper and fallen glow with it while a help up "
+                     "holds; it fades on a step away.");
 }
 
 } // namespace

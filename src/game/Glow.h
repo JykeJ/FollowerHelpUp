@@ -25,11 +25,24 @@ enum class Recolour : unsigned char
     Same // TEST BUILD: copied, nothing changed -- whether a copy shows at all
 };
 
+// TEST BUILD: how a gold copy differs from the gold as it is now -- one thing
+// at a time, so that the one chosen in play says what to keep.
+struct GoldLook
+{
+    const char *texture = nullptr; // under Textures/; none: the gold texture
+    unsigned int rgb = 0;          // 0xRRGGBB for every colour key; 0: the gold made from red
+    float bright = 1.0f;           // how strong the colour and its alpha are
+    float rim = 1.0f;              // how strong the edge is, on top of that
+    float pulse = 0.0f;            // how far the alpha breathes, 0 to 1
+    float pulseHz = 0.0f;          // and how fast
+};
+
 struct GlowShader
 {
     const char *name;
     unsigned int formId; // in Skyrim.esm: the shader, or the one copied
     Recolour recolour;
+    GoldLook look{};
 };
 
 // TEST BUILD: the shaders to choose from, for each colour, and which is in
