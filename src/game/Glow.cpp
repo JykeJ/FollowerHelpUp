@@ -13,9 +13,8 @@ namespace fhu::game
 namespace
 {
 
-// How long a glow lasts; a preview longer, to outlast the menu closing.
+// How long a glow lasts.
 constexpr float kGlowSeconds = 1.5f;
-constexpr float kPreviewSeconds = 5.0f;
 // The gold of a help up: put on for this long, and normally let fade long
 // before -- the length is only there so that one lost track of ends itself.
 constexpr float kHoldSeconds = 8.0f;
@@ -25,62 +24,28 @@ constexpr float kHoldFadeOut = 0.6f;
 
 constexpr unsigned int kGhostRed = 0x000FE68C; // GhostRedFXShader
 
-// Shaders of Skyrim.esm, by editor id, that may read as stamina (green),
-// health (red) and a help up (gold). Which looks right on an actor in a fight is
-// for play to show.
-constexpr std::array kTiredShaders{
-    GlowShader{"GhostRed made green (own texture)", kGhostRed, Recolour::Green},
-    GlowShader{"GhostRed copied, unchanged (check: should look red)", kGhostRed, Recolour::Same},
-    GlowShader{"EnchArmorStaminaFXS", 0x00092DED, Recolour::None},
-    GlowShader{"AdrenalineRushFXS", 0x0010F4A8, Recolour::None},
-    GlowShader{"AbsorbGreenFXS", 0x000ABF07, Recolour::None},
-    GlowShader{"EnchGreenFXShader", 0x0005D606, Recolour::None},
-    GlowShader{"EnchDamageGreenFXS", 0x0010ECCE, Recolour::None},
-    GlowShader{"AlchArmorPoisonFXS", 0x0010BEAD, Recolour::None},
-};
-constexpr std::array kHurtShaders{
-    GlowShader{"GhostRedFXShader", kGhostRed, Recolour::None},
-    GlowShader{"EnchArmorHealthFXS", 0x00092DEC, Recolour::None},
-    GlowShader{"DamageHealthFXS", 0x000B93D8, Recolour::None},
-    GlowShader{"AbsorbHealthFXS", 0x000ABEFF, Recolour::None},
-    GlowShader{"EnchRedFXShader", 0x000D7661, Recolour::None},
-    GlowShader{"BerserkerFXS", 0x000FD7D9, Recolour::None},
-    GlowShader{"LifeDetectedEnemy", 0x000DC209, Recolour::None},
-};
-// The gold of a help up, chosen in play (glow-test-7): the gold made from
-// red, its colour and alpha half as strong again.
-constexpr std::array kLiftingShaders{
-    GlowShader{"Gold, brighter", kGhostRed, Recolour::Gold, {.bright = 1.6f}},
-};
+// The glows, chosen in play: GhostRedFXShader of Skyrim.esm as it is for
+// red, and copied with our own texture for green and for gold.
+constexpr GlowShader kTired{"GhostRed made green (own texture)", kGhostRed, Recolour::Green};
+constexpr GlowShader kHurt{"GhostRedFXShader", kGhostRed, Recolour::None};
+// The gold of a help up (glow-test-7): its colour and alpha half as strong again.
+constexpr GlowShader kLifting{"Gold, brighter", kGhostRed, Recolour::Gold, {.bright = 1.6f}};
 
-std::atomic<int> g_tired{0};
-std::atomic<int> g_hurt{0};
-std::atomic<int> g_lifting{0};
 std::atomic<bool> g_on{true};
 
-std::atomic<int> *ChoiceOf(Glow glow)
+const GlowShader *Chosen(Glow glow)
 {
     switch (glow)
     {
     case Glow::Tired:
-        return &g_tired;
+        return &kTired;
     case Glow::Hurt:
-        return &g_hurt;
+        return &kHurt;
     case Glow::Lifting:
-        return &g_lifting;
+        return &kLifting;
     default:
         return nullptr;
     }
-}
-
-const GlowShader *Chosen(Glow glow)
-{
-    const auto shaders = GlowShaders(glow);
-    const auto *choice = ChoiceOf(glow);
-    if (shaders.empty() || !choice)
-        return nullptr;
-    const int index = choice->load();
-    return index >= 0 && static_cast<std::size_t>(index) < shaders.size() ? &shaders[index] : nullptr;
 }
 
 // Red made green: the red and green of every colour change places. Red made
@@ -120,7 +85,7 @@ bool IsOurGold(const RE::TESEffectShader *shader)
            });
 }
 
-// TEST BUILD: whose gold was let go, and when, by the mod's own clock: a
+// Whose gold was let go, and when, by the mod's own clock: a
 // moment later any of it still on is ended, and said -- in case the cut
 // lifetime is not obeyed.
 struct LetGo
@@ -149,7 +114,7 @@ RE::Color Lighter(RE::Color c)
     return c;
 }
 
-// TEST BUILD: what a copied shader starts from, so that a gold that looks
+// What a copied shader starts from, said once, so that a glow that looks
 // like another says why.
 void SayShaderData(const RE::TESEffectShader *from)
 {
@@ -257,33 +222,6 @@ const char *Words(Glow glow)
 
 } // namespace
 
-std::span<const GlowShader> GlowShaders(Glow glow)
-{
-    switch (glow)
-    {
-    case Glow::Tired:
-        return kTiredShaders;
-    case Glow::Hurt:
-        return kHurtShaders;
-    case Glow::Lifting:
-        return kLiftingShaders;
-    default:
-        return {};
-    }
-}
-
-int ChosenGlowShader(Glow glow)
-{
-    const auto *choice = ChoiceOf(glow);
-    return choice ? choice->load() : -1;
-}
-
-void ChooseGlowShader(Glow glow, int index)
-{
-    if (auto *choice = ChoiceOf(glow))
-        choice->store(index);
-}
-
 bool GlowOn()
 {
     return g_on.load();
@@ -294,9 +232,9 @@ void SetGlowOn(bool on)
     g_on.store(on);
 }
 
-void FlashGlow(RE::Actor *actor, Glow glow, bool always, float seconds)
+void FlashGlow(RE::Actor *actor, Glow glow)
 {
-    if ((!always && !g_on.load()) || !actor || actor->IsPlayerRef() || !actor->Is3DLoaded())
+    if (!g_on.load() || !actor || actor->IsPlayerRef() || !actor->Is3DLoaded())
         return;
     const GlowShader *chosen = Chosen(glow);
     if (!chosen)
@@ -307,9 +245,7 @@ void FlashGlow(RE::Actor *actor, Glow glow, bool always, float seconds)
         log::warn("glow: shader {} ({:08X}) not found", chosen->name, chosen->formId);
         return;
     }
-    if (seconds <= 0.0f)
-        seconds = kGlowSeconds;
-    actor->ApplyEffectShader(shader, seconds);
+    actor->ApplyEffectShader(shader, kGlowSeconds);
     log::info("glow: {} {} ({})", NameAndId(actor), Words(glow), chosen->name);
 }
 
@@ -412,22 +348,6 @@ void TickGlows(double now)
             log::info("glow: gold on {} let go {:.1f} s ago is gone", actor ? NameAndId(actor.get()) : std::string{"?"},
                       now - l.at);
         return true;
-    });
-}
-
-void PreviewGlow(Glow glow)
-{
-    const auto *tasks = SKSE::GetTaskInterface();
-    if (!tasks)
-        return;
-    tasks->AddTask([glow] {
-        for (RE::Actor *actor : PartyNearby())
-        {
-            // One gold at a time: the last one shown ends, or they blend.
-            if (glow == Glow::Lifting)
-                ForEachGoldOn(actor, [](RE::ShaderReferenceEffect &effect) { effect.finished = true; });
-            FlashGlow(actor, glow, /*always*/ true, kPreviewSeconds);
-        }
     });
 }
 

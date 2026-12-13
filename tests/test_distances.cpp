@@ -213,3 +213,15 @@ TEST_CASE("whether the player has the own fall is kept in the same record, off u
     distances.Clear();
     REQUIRE_FALSE(distances.ownFall);
 }
+
+TEST_CASE("whether followers glow is kept in the same record, on unless switched off", "[distances]")
+{
+    Distances distances;
+    REQUIRE(distances.glow);
+    distances.glow = false;
+    REQUIRE_FALSE(DistancesFromJson(DistancesToJson(distances))->glow);
+    REQUIRE(DistancesFromJson(R"({"followers":[]})")->glow);
+    REQUIRE(WriteSave(distances, {}).size() == 1); // saved with no slider touched
+    distances.Clear();
+    REQUIRE(distances.glow);
+}

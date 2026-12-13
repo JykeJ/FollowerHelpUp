@@ -88,6 +88,15 @@ void __stdcall Render()
         log::info("menu: the player helps followers up: {}", playerHelps ? "on" : "off");
     }
     Note("Stand by a downed follower until the ring fills. Costs stamina, as it does for them.");
+    bool glow = CurrentDistances().glow;
+    if (Im::Checkbox("Followers glow", &glow))
+    {
+        CurrentDistances().glow = glow;
+        SetGlowOn(glow);
+        log::info("menu: followers glow: {}", glow ? "on" : "off");
+    }
+    Note("Gold on helper and fallen while a help up holds. A moment of green on a follower too tired to help "
+         "someone up, of red on one too hurt to.");
     Im::Separator();
 
     Im::TextUnformatted("Run distance");
@@ -161,52 +170,6 @@ void __stdcall RenderCompatibility()
     }
 }
 
-// TEST BUILD: pick the glow of each colour, seen on the followers nearby
-// the moment it is picked. Goes once a pair is chosen.
-void RenderGlowColumn(Glow glow, const char *title, const char *note)
-{
-    Im::TextUnformatted(title);
-    Note(note);
-    const auto shaders = GlowShaders(glow);
-    const int chosen = ChosenGlowShader(glow);
-    for (std::size_t i = 0; i < shaders.size(); ++i)
-    {
-        Im::PushID(static_cast<int>(i) + 100 * static_cast<int>(glow));
-        if (Im::RadioButton(shaders[i].name, chosen == static_cast<int>(i)))
-        {
-            ChooseGlowShader(glow, static_cast<int>(i));
-            PreviewGlow(glow);
-            log::info("menu: glow test, {} shader {}", title, shaders[i].name);
-        }
-        Im::PopID();
-    }
-    Im::PushID(1000 + static_cast<int>(glow));
-    if (Im::Button("Show again"))
-        PreviewGlow(glow);
-    Im::PopID();
-}
-
-void __stdcall RenderGlowTest()
-{
-    bool on = GlowOn();
-    if (Im::Checkbox("Glow who cannot help", &on))
-    {
-        SetGlowOn(on);
-        log::info("menu: glow who cannot help: {}", on ? "on" : "off");
-    }
-    Note("Test build. A follower too tired to help someone up glows green once; too hurt, red once; "
-         "helper and fallen glow gold while a help up holds. "
-         "Choices last until the game is closed.");
-    Im::Separator();
-    RenderGlowColumn(Glow::Tired, "Too tired (green)", "Pick one: the followers nearby glow with it.");
-    Im::Separator();
-    RenderGlowColumn(Glow::Hurt, "Too hurt (red)", "Pick one: the followers nearby glow with it.");
-    Im::Separator();
-    RenderGlowColumn(Glow::Lifting, "Helping up (gold)",
-                     "Pick one: the followers nearby glow with it for 5 s. Helper and fallen glow with it while a help up "
-                     "holds; it fades on a step away.");
-}
-
 } // namespace
 
 void InstallMenu()
@@ -221,7 +184,6 @@ void InstallMenu()
     SKSEMenuFramework::SetSection("Follower Help Up");
     SKSEMenuFramework::AddSectionItem("Settings", Render);
     SKSEMenuFramework::AddSectionItem("Compatibility", RenderCompatibility);
-    SKSEMenuFramework::AddSectionItem("Glow test", RenderGlowTest);
     log::info("menu: pages \"Follower Help Up / Settings\" and \"Compatibility\" registered with SKSE Menu Framework");
 }
 

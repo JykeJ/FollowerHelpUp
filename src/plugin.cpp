@@ -80,6 +80,7 @@ void OnMessage(SKSE::MessagingInterface::Message *message)
         if (message->type == SKSE::MessagingInterface::kNewGame)
             fhu::game::OwnFallBeforeLoad();
         fhu::game::OwnFallAfterLoad();
+        fhu::game::SetGlowOn(fhu::game::CurrentDistances().glow);
         break;
     }
 
