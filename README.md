@@ -137,6 +137,9 @@ can be edited by hand as well; it is read again each time a save is loaded.
 A number outside its range is brought to the nearest end of it, and the log says so. The
 log's `balance:` line shows the numbers in use.
 
+The ini comes with the mod: installing an update over it puts the numbers back to their
+defaults. Keep a copy of the file, or set them again on the Balance page.
+
 ## Requirements
 
 - Skyrim Special Edition **1.6.1170** (what it was built and read against), SKSE64.
