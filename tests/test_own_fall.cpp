@@ -120,3 +120,15 @@ TEST_CASE("an end is said once; a load forgets the fall", "[ownfall]")
     REQUIRE(loaded.Step(Fighting(), kOwnFallWaitSeconds) == OwnFallEnd::None);
     REQUIRE(loaded.Since(kOwnFallWaitSeconds + 1.0) == 1.0);
 }
+
+TEST_CASE("a stand-up that did not take is not asked again, and the cap still ends the fall", "[ownfall]")
+{
+    OwnFallWait wait;
+    REQUIRE(wait.Step(Fighting(), 0.0) == OwnFallEnd::None);
+    REQUIRE(wait.Step(Calm(), 1.0) == OwnFallEnd::None);
+    REQUIRE(wait.Step(Calm(), 1.0 + kOwnFallCalmSeconds) == OwnFallEnd::StandUp);
+    // Still down a look later: no second stand-up, and no end before the cap.
+    REQUIRE(wait.Step(Calm(), 1.5 + kOwnFallCalmSeconds) == OwnFallEnd::None);
+    REQUIRE(wait.Step(Calm(), kOwnFallMaxSeconds - 0.5) == OwnFallEnd::None);
+    REQUIRE(wait.Step(Calm(), kOwnFallMaxSeconds) == OwnFallEnd::Die);
+}

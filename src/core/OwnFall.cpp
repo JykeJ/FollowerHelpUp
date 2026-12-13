@@ -38,9 +38,9 @@ OwnFallEnd OwnFallWait::Step(const OwnFallSeen &seen, double now) noexcept
     // Without the fight it was a fall or a trap; with nobody standing the
     // enemies merely lost interest -- both stay deadly.
     const bool won = fought_ && !seen.partyFighting && seen.followerStanding;
-    if (won && now - calmSince_ >= kOwnFallCalmSeconds)
+    if (won && !stood_ && now - calmSince_ >= kOwnFallCalmSeconds)
     {
-        ended_ = true;
+        stood_ = true;
         return OwnFallEnd::StandUp;
     }
     if (seen.helped || won || lain < kOwnFallWaitSeconds)
@@ -59,6 +59,7 @@ void OwnFallWait::Forget() noexcept
     downSince_ = -1.0;
     calmSince_ = -1.0;
     fought_ = false;
+    stood_ = false;
     ended_ = false;
 }
 

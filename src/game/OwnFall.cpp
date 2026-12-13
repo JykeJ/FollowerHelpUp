@@ -195,7 +195,7 @@ void KeepOwnFallFlag()
     if (!player)
         return;
     // Unticked while lying there by it: the fall ends the way a lost one does.
-    if (g_giveUp.exchange(false) && g_owned.load() && EngineDown(player))
+    if (g_giveUp.exchange(false) && g_owned.load() && EngineDown(player) && !Brawling())
         LetDie(player, "the own fall was switched off while down");
     // Asked to die a second ago and still alive: the hard way, once.
     if (g_dying.load() && !player->IsDead() && !g_killedOnce.load() && SteadySeconds() - g_killedAt.load() >= 1.0)
@@ -246,12 +246,13 @@ OwnFallEnd StepOwnFall(double now, const OwnFallLook &look)
                   Health(player), look.threshold, LifeState(player), player->IsInCombat(), look.partyFighting,
                   look.followerStanding);
     if (!down && g_wasDown)
-    {
         log::info("own fall: the player is {} after {:.1f} s (health {:.0f}, life state {})",
-                  player->IsDead() ? "dead" : "up", g_wait.Since(now), Health(player), LifeState(player));
-        if (!player->IsDead())
-            g_dying = false;
-    }
+                  player->IsDead() ? "dead" : engineDown ? "still in bleedout, no longer by the own fall" : "up",
+                  g_wait.Since(now), Health(player), LifeState(player));
+    // Truly up again (not merely no longer ours, as when the switch went off
+    // and the kill is under way): the next fall is a fall again.
+    if (g_dying.load() && !engineDown && !player->IsDead())
+        g_dying = false;
     // While down, every two seconds: what the engine does with a player held this way.
     if (down && now - g_lastSaid >= 2.0)
     {
@@ -301,8 +302,8 @@ void OwnFallBeforeLoad()
 void SetOwnFallSwitch(bool on)
 {
     g_switch = on && CurrentSettings().enabled;
-    if (!g_switch.load())
-        g_giveUp = true;
+    // Off asks the player lying there to die; on again before that is done takes it back.
+    g_giveUp = !g_switch.load();
     log::info("own fall: switch {}, brawl quest running {}", g_switch.load() ? "on" : "off", Brawling());
 }
 

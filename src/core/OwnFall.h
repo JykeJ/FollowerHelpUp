@@ -39,7 +39,8 @@ enum class OwnFallEnd
 {
     None,
     Die,     // nobody came in time, or the cap: once per fall
-    StandUp, // the fight was won while they lay there: once per fall
+    StandUp, // the fight was won while they lay there: once per fall (should
+             // it not take, the cap still ends the fall)
 };
 
 class OwnFallWait
@@ -58,6 +59,7 @@ class OwnFallWait
     double downSince_{-1.0};
     double calmSince_{-1.0};
     bool fought_{false}; // a fight went on at some point of this fall
+    bool stood_{false};  // the stand-up was said: not again, and the cap still holds
     bool ended_{false};
 };
 
