@@ -201,19 +201,21 @@ bool PercentSlider(const char *label, const char *note, float &value, int least,
     return done;
 }
 
-// A slider of seconds, in halves. True once it is let go after a change.
-bool SecondsSlider(const char *label, const char *note, double &value, double least, double most)
+// A slider of seconds, in halves or (`whole`) in whole seconds. True once it
+// is let go after a change.
+bool SecondsSlider(const char *label, const char *note, double &value, double least, double most, bool whole = false)
 {
-    int halves = static_cast<int>(std::lround(value * 2.0));
-    const std::string shown = fmt::format("{:.1f} s", halves / 2.0);
+    const double per = whole ? 1.0 : 2.0;
+    int stop = static_cast<int>(std::lround(value * per));
+    const std::string shown = whole ? fmt::format("{} s", stop) : fmt::format("{:.1f} s", stop / per);
     Im::PushID(label);
     Im::SetNextItemWidth(Im::GetFontSize() * 14.0f);
-    if (Im::SliderInt("##seconds", &halves, static_cast<int>(std::lround(least * 2.0)),
-                      static_cast<int>(std::lround(most * 2.0)), shown.c_str(),
+    if (Im::SliderInt("##seconds", &stop, static_cast<int>(std::lround(least * per)),
+                      static_cast<int>(std::lround(most * per)), shown.c_str(),
                       Im::ImGuiSliderFlags_AlwaysClamp | Im::ImGuiSliderFlags_NoInput) &&
-        halves / 2.0 != value)
+        stop / per != value)
     {
-        value = halves / 2.0;
+        value = stop / per;
         g_balanceDirty = true;
     }
     const bool done = Im::IsItemDeactivatedAfterEdit();
@@ -238,7 +240,7 @@ void __stdcall RenderBalance()
     Settings &b = g_balanceEdit;
 
     Note("The numbers of a help up, for every save: they are kept in FollowerHelpUp.ini. A help up already under "
-         "way finishes on the numbers it began with.");
+         "way finishes on the numbers it began with; the rest is taken at once.");
     Im::Separator();
 
     bool done = false;
@@ -262,10 +264,15 @@ void __stdcall RenderBalance()
     }
     Note("Each of the party is helped up once a fight. Off: as often as they fall.");
     Im::Separator();
-    done |= SecondsSlider("Fallen: wait for a helper", "With \"Fall instead of dying\": how long you lie there with "
-                                                       "nobody on the way before you die after all.",
-                          b.fallWaitSeconds, 5.0, 60.0);
-    Im::Separator();
+    // Only where the own fall can be had at all, as its switch on Settings.
+    if (!AnyDefeatModLoaded() && !AnyDeathModPresent())
+    {
+        done |= SecondsSlider("Fallen: wait for a helper",
+                              "With \"Fall instead of dying\": how long you lie there with nobody on the way before "
+                              "you die after all. Taken at once, even while you lie there.",
+                              b.fallWaitSeconds, 5.0, 60.0, /*whole*/ true);
+        Im::Separator();
+    }
     if (Im::Button("Reset to defaults"))
     {
         CopyBalance(b, Settings{});

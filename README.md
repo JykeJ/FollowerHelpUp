@@ -175,7 +175,8 @@ Safe both ways.
 
 - No plugin file, no scripts, no forms, no factions, packages or spells; no record of the
   game is changed.
-- The only thing the mod keeps is the run distances and switches set in the menu, and those are in the
+- The numbers of the Balance page are written to the mod's own `FollowerHelpUp.ini`, nowhere else.
+- The only other thing the mod keeps is the run distances and switches set in the menu, and those are in the
   SKSE co-save (the `.skse` file beside the save), in the mod's own block. The save itself
   (`.ess`) holds nothing of ours. Remove the mod and SKSE drops the block by itself.
 - Your own fall marks your character essential in memory only, every frame, and takes the
