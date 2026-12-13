@@ -20,6 +20,7 @@ COLOURS = {
     'GlowGoldSun.dds': (0xFF, 0xDC, 0x70),    # sun: pale yellow, bright
     'GlowGoldAmber.dds': (0x9A, 0x58, 0x0C),  # amber: deep, warm
     'GlowGoldPale.dds': (0xD8, 0xC8, 0x98),   # champagne: pale, soft
+    'GlowGoldWarm.dds': (0x93, 0x62, 0x0F),   # warm gold: halfway from gold to amber
 }
 
 

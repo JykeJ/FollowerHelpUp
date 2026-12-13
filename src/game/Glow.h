@@ -31,6 +31,7 @@ struct GoldLook
 {
     const char *texture = nullptr; // under Textures/; none: the gold texture
     unsigned int rgb = 0;          // 0xRRGGBB for every colour key; 0: the gold made from red
+    unsigned int edgeRgb = 0;      // 0xRRGGBB for the edge alone; 0: as the keys say
     float bright = 1.0f;           // how strong the colour and its alpha are
     float rim = 1.0f;              // how strong the edge is, on top of that
     float pulse = 0.0f;            // how far the alpha breathes, 0 to 1

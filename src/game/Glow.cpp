@@ -49,17 +49,14 @@ constexpr std::array kHurtShaders{
 };
 // TEST BUILD: the gold as it is, and others, each changed in one way.
 constexpr std::array kLiftingShaders{
-    GlowShader{"Gold, as now", kGhostRed, Recolour::Gold},
     GlowShader{"Gold, brighter", kGhostRed, Recolour::Gold, {.bright = 1.6f}},
-    GlowShader{"Gold, dimmer", kGhostRed, Recolour::Gold, {.bright = 0.6f}},
-    GlowShader{"Sun: pale yellow, bright", kGhostRed, Recolour::Gold,
-               {.texture = "FollowerHelpUp\\GlowGoldSun.dds", .rgb = 0xFFE182, .bright = 1.3f}},
     GlowShader{"Amber: deep, warm", kGhostRed, Recolour::Gold,
                {.texture = "FollowerHelpUp\\GlowGoldAmber.dds", .rgb = 0xD27819}},
-    GlowShader{"Champagne: pale, soft", kGhostRed, Recolour::Gold,
-               {.texture = "FollowerHelpUp\\GlowGoldPale.dds", .rgb = 0xEBD7A0, .bright = 0.8f}},
-    GlowShader{"Gold, slow breathing", kGhostRed, Recolour::Gold, {.pulse = 0.4f, .pulseHz = 0.8f}},
-    GlowShader{"Gold, strong edge", kGhostRed, Recolour::Gold, {.rim = 2.0f}},
+    GlowShader{"Amber, brighter", kGhostRed, Recolour::Gold,
+               {.texture = "FollowerHelpUp\\GlowGoldAmber.dds", .rgb = 0xD27819, .bright = 1.6f}},
+    GlowShader{"Warm gold, brighter (halfway)", kGhostRed, Recolour::Gold,
+               {.texture = "FollowerHelpUp\\GlowGoldWarm.dds", .bright = 1.6f}},
+    GlowShader{"Gold, brighter, amber edge", kGhostRed, Recolour::Gold, {.edgeRgb = 0xD27819, .bright = 1.6f}},
 };
 
 std::atomic<int> g_tired{0};
@@ -191,7 +188,9 @@ RE::TESEffectShader *MakeCopy(RE::TESEffectShader *from, const GlowShader &glow)
                          &d.colorKey1, &d.colorKey2, &d.colorKey3})
         *c = look.rgb != 0 ? FromRgb(look.rgb) : Recoloured(*c, recolour);
     for (RE::Color *c : {&d.edgeEffectColor, &d.edgeColor})
-        *c = look.rgb != 0 ? Lighter(FromRgb(look.rgb)) : Recoloured(*c, recolour);
+        *c = look.edgeRgb != 0 ? Lighter(FromRgb(look.edgeRgb))
+             : look.rgb != 0   ? Lighter(FromRgb(look.rgb))
+                               : Recoloured(*c, recolour);
     made->fillTexture.textureName = look.texture                 ? look.texture
                                     : recolour == Recolour::Green ? "FollowerHelpUp\\GlowGreen.dds"
                                     : recolour == Recolour::Gold  ? "FollowerHelpUp\\GlowGold.dds"
