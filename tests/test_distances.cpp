@@ -201,3 +201,15 @@ TEST_CASE("whether the player helps followers up is kept in the same record, on 
     distances.Clear();
     REQUIRE(distances.playerHelps);
 }
+
+TEST_CASE("whether the player has the own fall is kept in the same record, off unless switched on", "[distances]")
+{
+    Distances distances;
+    REQUIRE_FALSE(distances.ownFall);
+    distances.ownFall = true;
+    REQUIRE(DistancesFromJson(DistancesToJson(distances))->ownFall);
+    REQUIRE_FALSE(DistancesFromJson(R"({"followers":[]})")->ownFall);
+    REQUIRE(WriteSave(distances, {}).size() == 1); // saved with no slider touched
+    distances.Clear();
+    REQUIRE_FALSE(distances.ownFall);
+}

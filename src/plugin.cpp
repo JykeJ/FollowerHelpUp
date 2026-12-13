@@ -10,6 +10,7 @@
 #include "game/HelpUpRing.h"
 #include "game/Log.h"
 #include "game/Menu.h"
+#include "game/OwnFall.h"
 #include "game/PlayerDown.h"
 #include "game/PlayerPulse.h"
 #include "game/Save.h"
@@ -31,6 +32,7 @@ void OnMessage(SKSE::MessagingInterface::Message *message)
         fhu::game::InstallHelpUpRings();
         fhu::game::InstallPlayerPulse();
         fhu::game::InstallPlayerDown();
+        fhu::game::InstallOwnFall();
         break;
 
     // Before the game writes a save: no area of ours may be in it switched
@@ -43,6 +45,7 @@ void OnMessage(SKSE::MessagingInterface::Message *message)
     {
         const auto lock = fhu::game::LockState();
         fhu::game::OrphanAllAreas();
+        fhu::game::OwnFallBeforeSave();
         break;
     }
 
@@ -53,6 +56,7 @@ void OnMessage(SKSE::MessagingInterface::Message *message)
         const auto lock = fhu::game::LockState();
         fhu::game::EndAllHelpUps("loading");
         fhu::game::OrphanAllAreas();
+        fhu::game::OwnFallBeforeLoad();
         break;
     }
 
@@ -71,6 +75,9 @@ void OnMessage(SKSE::MessagingInterface::Message *message)
         fhu::game::ForgetPlayerDown();
         fhu::game::ResetHelpUps();
         fhu::game::ResetTick();
+        if (message->type == SKSE::MessagingInterface::kNewGame)
+            fhu::game::OwnFallBeforeLoad();
+        fhu::game::OwnFallAfterLoad();
         break;
     }
 

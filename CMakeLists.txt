@@ -47,6 +47,7 @@ target_sources(
         src/core/Distances.cpp
         src/core/FollowerKey.cpp
         src/core/HelpUp.cpp
+        src/core/OwnFall.cpp
         src/core/PlayClock.cpp
         src/core/SaveData.cpp
         src/core/Settings.cpp
@@ -75,6 +76,7 @@ if(FHU_TESTS)
             tests/test_distances.cpp
             tests/test_followerkey.cpp
             tests/test_helpup.cpp
+            tests/test_own_fall.cpp
             tests/test_playclock.cpp
             tests/test_savedata.cpp
             tests/test_settings.cpp
@@ -127,6 +129,7 @@ if(FHU_PLUGIN)
             src/game/HelpUpRing.cpp
             src/game/Log.cpp
             src/game/Menu.cpp
+            src/game/OwnFall.cpp
             src/game/Party.cpp
             src/game/PlayerPulse.cpp
             src/game/PlayTime.cpp

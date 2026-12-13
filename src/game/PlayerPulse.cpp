@@ -4,6 +4,7 @@
 #include "game/Addresses.h"
 #include "game/HelpUpRing.h"
 #include "game/Log.h"
+#include "game/OwnFall.h"
 
 #include <atomic>
 #include <chrono>
@@ -27,6 +28,7 @@ struct PlayerUpdate
         const std::chrono::duration<double> now = std::chrono::steady_clock::now().time_since_epoch();
         g_lastAt.store(now.count(), std::memory_order_relaxed);
         ProjectHelpUpRings();
+        KeepOwnFallFlag();
     }
     static inline REL::Relocation<decltype(Thunk)> original;
 };

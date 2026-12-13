@@ -46,6 +46,9 @@ class Distances
     // Whether the player helps a downed follower up by standing by them, as a
     // follower does. The menu's switch; saved with the distances.
     bool playerHelps{true};
+    // Whether the player falls into the engine's bleedout themselves when no
+    // death-alternative mod is there to (core/OwnFall.h). Off unless chosen.
+    bool ownFall{false};
 
   private:
     std::vector<FollowerDistance> entries_;

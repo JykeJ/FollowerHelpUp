@@ -1,7 +1,9 @@
 #include "game/Menu.h"
 
 #include "core/Distances.h"
+#include "core/OwnFall.h"
 #include "game/Log.h"
+#include "game/OwnFall.h"
 #include "game/PlayerDown.h"
 #include "game/Settings.h"
 #include "game/State.h"
@@ -61,6 +63,21 @@ void __stdcall Render()
             log::info("menu: followers help the player up: {}", helpPlayer ? "on" : "off");
         }
         Note("When your defeat mod puts you down. See Compatibility for its settings.");
+    }
+    // Without any death-alternative mod: the mod's own, off unless chosen
+    // (game/OwnFall.h).
+    else if (!AnyDeathModPresent())
+    {
+        bool ownFall = CurrentDistances().ownFall;
+        if (Im::Checkbox("Fall instead of dying", &ownFall))
+        {
+            CurrentDistances().ownFall = ownFall;
+            SetOwnFallSwitch(ownFall);
+            log::info("menu: the player's own fall: {}", ownFall ? "on" : "off");
+        }
+        Note(fmt::format("A killing blow puts you down instead. A follower can help you up; if nobody comes within "
+                         "{:.0f} s, you die.",
+                         kOwnFallWaitSeconds));
     }
     bool playerHelps = CurrentDistances().playerHelps;
     if (Im::Checkbox("You help followers up", &playerHelps))

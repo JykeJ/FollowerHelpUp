@@ -1,0 +1,54 @@
+#pragma once
+// The player's own fall (core/OwnFall.h), for a game with no
+// death-alternative mod: the player is kept essential, so a killing blow
+// puts them into the engine's bleedout as it does a follower, and followers
+// help them up the same way. If nobody comes in time, the player dies after
+// all.
+//
+// Only the actor's own essential flag is set -- the one the engine reads
+// when a blow lands -- never the player's record, and it is taken off before
+// every save and put back on the next frame, so that no save carries it: the
+// mod can be removed and the player dies as usual. The engine works the flag
+// out afresh now and then; it is put back each frame while the fall is on.
+// A first version: what the engine does with it is logged, to be checked in play.
+
+namespace fhu::game
+{
+
+// Once, when the game's data is loaded: which death-alternative mods are in
+// the load order, supported or not, and the brawl quest.
+void InstallOwnFall();
+
+// A death-alternative mod is in the load order, supported by this mod or not
+// (the own fall then stays off: another mod decides what a fall is).
+[[nodiscard]] bool AnyDeathModPresent() noexcept;
+
+// Whether the own fall is on now: the menu's switch, no death-alternative
+// mod, no brawl. Game thread.
+[[nodiscard]] bool OwnFallActive();
+
+// The player lies in the engine's bleedout by the own fall. Game thread.
+[[nodiscard]] bool PlayerDownByOwnFall();
+
+// Once a frame, from the player's update (game/PlayerPulse.h): the flag put
+// on, or taken off, as the own fall is on or off. Game thread.
+void KeepOwnFallFlag();
+
+// Each look while anyone is down: the wait for a helper, and the end of it.
+// `helped`: a helper is on the way to the player or by them. Game thread.
+void StepOwnFall(double now, bool helped);
+
+// Before a save: the flag off, so the save never carries it.
+void OwnFallBeforeSave();
+
+// Before a load or a new game: the flag off and the wait forgotten.
+void OwnFallBeforeLoad();
+
+// The menu's switch was clicked (saved in core/Distances.h by the menu).
+void SetOwnFallSwitch(bool on);
+
+// After a load or a new game, with the save's records read and the state
+// locked: the switch as saved, and what the save brought, for the log.
+void OwnFallAfterLoad();
+
+} // namespace fhu::game

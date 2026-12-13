@@ -8,6 +8,7 @@
 #include "game/CombatArea.h"
 #include "game/HelpUpRing.h"
 #include "game/Log.h"
+#include "game/OwnFall.h"
 #include "game/Party.h"
 #include "game/PlayerDown.h"
 #include "game/Settings.h"
@@ -458,7 +459,9 @@ bool ChooseAndBegin(double now, const std::vector<RE::Actor *> &followers)
     std::vector<RE::Actor *> maybeDown = followers;
     // Only with a defeat mod we have tested: the switch is hidden without one, and an
     // untested mod's bleedout (Price of Defeat, say) may refuse the raise.
-    if (CurrentDistances().helpPlayer && AnyDefeatModLoaded())
+    // With the own fall (game/OwnFall.h) the player always counts: nobody
+    // coming means death.
+    if ((CurrentDistances().helpPlayer && AnyDefeatModLoaded()) || OwnFallActive())
         maybeDown.push_back(RE::PlayerCharacter::GetSingleton());
     for (RE::Actor *actor : maybeDown)
     {
@@ -603,6 +606,8 @@ bool TickHelpUps(double now, const std::vector<RE::Actor *> &followers)
     });
     std::erase_if(g_attempts, [now](Attempt &a) { return Step(a, now); });
     const bool anyoneDown = ChooseAndBegin(now, followers);
+    if (player)
+        StepOwnFall(now, BeingHelped(player->GetFormID()));
     return anyoneDown || !g_attempts.empty() || !g_rests.empty() || !g_raised.empty();
 }
 
