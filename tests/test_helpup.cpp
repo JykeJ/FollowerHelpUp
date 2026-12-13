@@ -384,15 +384,63 @@ TEST_CASE("between two steps the ring fills at the pace of the moment, and stand
     REQUIRE(HelpUpFillRate(state, instant) == 0.0f);
 }
 
-TEST_CASE("the player helping who steps away lets go at once; a follower only pauses", "[helpup]")
+TEST_CASE("the player knocked out of reach mid-help keeps what is held, and goes on once back", "[helpup]")
 {
-    HelpUpState player = BeginHelpUp(0.0, kStyle);
-    HelpUpSeen away = ByThem(kStyle.reach + 50.0f);
+    // From play (2026-12-13 17:40:46): 2.5 s held by Lydia, a troll's blow,
+    // three looks out of reach, back -- the moment began again from nothing.
+    const HelpUpStyle style; // 3 s by them, 20 s in all
+    HelpUpState player = BeginHelpUp(0.0, style);
+    HelpUpSeen near = ByThem();
+    near.helperLeavesWhenAway = true;
+    HelpUpSeen away = ByThem(style.reach + 50.0f);
     away.helperLeavesWhenAway = true;
-    REQUIRE(AdvanceHelpUp(player, ByThem(), 0.5, kStyle) == HelpUpEnd::None);
-    REQUIRE(AdvanceHelpUp(player, away, 1.0, kStyle) == HelpUpEnd::WalkedAway);
+    for (double t = 0.5; t <= 2.5 + 1e-9; t += 0.5)
+        REQUIRE(AdvanceHelpUp(player, near, t, style) == HelpUpEnd::None);
+    REQUIRE(AdvanceHelpUp(player, away, 3.0, style) == HelpUpEnd::None);
+    REQUIRE(AdvanceHelpUp(player, away, 3.5, style) == HelpUpEnd::None);
+    REQUIRE(AdvanceHelpUp(player, away, 4.0, style) == HelpUpEnd::None);
+    REQUIRE(player.held == Catch::Approx(2.5));
+    REQUIRE(AdvanceHelpUp(player, near, 4.5, style) == HelpUpEnd::Raised);
+}
+
+TEST_CASE("the player who walks off lets go once away a while; a follower only pauses", "[helpup]")
+{
+    const HelpUpStyle style;
+    HelpUpState player = BeginHelpUp(0.0, style);
+    HelpUpSeen away = ByThem(style.reach + 50.0f);
+    away.helperLeavesWhenAway = true;
+    REQUIRE(AdvanceHelpUp(player, ByThem(), 0.5, style) == HelpUpEnd::None);
+    REQUIRE(AdvanceHelpUp(player, away, 1.0, style) == HelpUpEnd::None);
+    REQUIRE(AdvanceHelpUp(player, away, 0.5 + kWalkAwaySeconds - 0.5, style) == HelpUpEnd::None);
+    REQUIRE(AdvanceHelpUp(player, away, 0.5 + kWalkAwaySeconds, style) == HelpUpEnd::WalkedAway);
     REQUIRE_FALSE(RestsAfter(HelpUpEnd::WalkedAway));
+
+    // Away, back, away again: the count starts over each time.
+    HelpUpSeen near = ByThem();
+    near.helperLeavesWhenAway = true;
+    HelpUpState comesBack = BeginHelpUp(0.0, style);
+    REQUIRE(AdvanceHelpUp(comesBack, away, 2.5, style) == HelpUpEnd::None);
+    REQUIRE(AdvanceHelpUp(comesBack, near, 3.0, style) == HelpUpEnd::None);
+    REQUIRE(AdvanceHelpUp(comesBack, away, 5.0, style) == HelpUpEnd::None);
 
     HelpUpState follower = BeginHelpUp(0.0, kStyle);
     REQUIRE(AdvanceHelpUp(follower, ByThem(kStyle.reach + 50.0f), 1.0, kStyle) == HelpUpEnd::None);
+}
+
+TEST_CASE("the player knocked down out of reach for long is not taken to have walked off", "[helpup]")
+{
+    const HelpUpStyle style;
+    HelpUpState player = BeginHelpUp(0.0, style);
+    HelpUpSeen knocked = ByThem(style.reach + 50.0f);
+    knocked.helperLeavesWhenAway = true;
+    knocked.helperKnocked = true;
+    REQUIRE(AdvanceHelpUp(player, ByThem(), 0.5, style) == HelpUpEnd::None);
+    for (double t = 1.0; t <= 6.0 + 1e-9; t += 0.5)
+        REQUIRE(AdvanceHelpUp(player, knocked, t, style) == HelpUpEnd::None);
+    // On their feet and still out of reach: only now does walking off count.
+    HelpUpSeen away = knocked;
+    away.helperKnocked = false;
+    REQUIRE(AdvanceHelpUp(player, away, 6.5, style) == HelpUpEnd::None);
+    REQUIRE(AdvanceHelpUp(player, ByThem(), 7.0, style) == HelpUpEnd::None);
+    REQUIRE(player.held == Catch::Approx(1.0));
 }

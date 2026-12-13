@@ -82,9 +82,12 @@ enum class HelpUpEnd : std::uint8_t
     HelperHurt, // the helper's own health is too low to go on
     CombatOver, // the fight ended; the engine stands them up itself
     Abandoned,  // the save or a load ended it
-    WalkedAway  // the player helping stepped out of reach
+    WalkedAway  // the player helping stayed out of reach, on their feet, a while (kWalkAwaySeconds)
 };
 
+// The player helping who is out of reach this long, on their feet, has
+// walked off and lets go (HelpUpEnd::WalkedAway).
+inline constexpr double kWalkAwaySeconds = 3.0;
 [[nodiscard]] const char *ToString(HelpUpEnd end) noexcept;
 
 // Whether the helper should rest from helping after this end.
@@ -113,6 +116,9 @@ struct HelpUpState
     int strays{0};
     bool clear{true}; // the last step was a clear one
     bool inReach{true}; // the last step found them within reach, knocked or not
+    // The player helping, out of reach and on their feet since they were last
+    // within it: how long, in all. A knock adds nothing to it.
+    double awayFor{0.0};
 };
 
 // An attempt begun `distance` from the fallen. With `run`, and from further
@@ -131,8 +137,9 @@ struct HelpUpSeen
     bool helperKnocked{false}; // staggered, knocked down, getting up, ragdolled
     // The helper's health as a share of their maximum.
     float helperHealthShare{1.0f};
-    // The helper is the player, who goes nowhere on their own: a step out of
-    // reach ends the attempt, so a downed follower is not held for one who walked past.
+    // The helper is the player, who goes nowhere on their own: out of reach a
+    // while, on their feet, ends the attempt, so a downed follower is not held
+    // for one who walked past. A blow that throws them back only pauses it.
     bool helperLeavesWhenAway{false};
 };
 

@@ -92,7 +92,8 @@ form, and switching it off while down ends the fall. With a death-alternative mo
 
 **You help followers up.** Stand by a downed follower: the ring fills while you stay, and the raise
 costs 30% of your stamina as it costs a follower, with the same cover against blows. In a fight or
-out of one. Step away and it lets go at once, so a follower can come instead.
+out of one. A blow that throws you back only pauses the ring; walk
+away and stay away 3 s and it lets go, so a follower can come instead.
 
 Each has a switch in the menu (*Followers help you up*, *Fall instead of dying*, *You help
 followers up*), saved with the run distances; all on by default but the fall. *Followers help you up* is shown only when a supported defeat mod is
