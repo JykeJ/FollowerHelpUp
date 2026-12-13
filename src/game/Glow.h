@@ -56,6 +56,9 @@ void FlashGlow(RE::Actor *actor, Glow glow, bool always = false, float seconds =
 // player too.
 void KeepHoldGlow(RE::NiPointer<RE::ShaderReferenceEffect> &effect, RE::Actor *actor, bool on);
 
+// TEST BUILD: each tick, for the log -- the gold let go, and when it ended.
+void TickGlows();
+
 // From the menu's thread: the glow, played on every follower nearby, to see it.
 void PreviewGlow(Glow glow);
 

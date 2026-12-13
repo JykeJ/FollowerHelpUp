@@ -5,6 +5,7 @@
 
 #include <array>
 #include <atomic>
+#include <vector>
 
 namespace fhu::game
 {
@@ -105,6 +106,15 @@ struct Made
     RE::TESEffectShader *from = nullptr;
 };
 std::array<Made, 4> g_made{}; // by Recolour
+
+// TEST BUILD: the gold let go, kept until it ends, to say in the log when it
+// did -- whether cutting its lifetime makes it fade, or it stays on.
+struct Fading
+{
+    RE::NiPointer<RE::ShaderReferenceEffect> effect;
+    float cutAt = 0.0f;
+};
+std::vector<Fading> g_fading;
 
 RE::TESEffectShader *MakeCopy(RE::TESEffectShader *from, Recolour recolour)
 {
@@ -238,7 +248,13 @@ void KeepHoldGlow(RE::NiPointer<RE::ShaderReferenceEffect> &effect, RE::Actor *a
         // Let fade: what is left of it is cut to the fade, which the shader
         // plays out to its end.
         if (lasting())
+        {
+            log::info("glow: gold let go at age {:.2f} s (lifetime {:.2f} -> {:.2f}, finished {})", effect->age,
+                      effect->lifetime, effect->age + kHoldFadeOut, effect->finished);
+            const float cutAt = effect->age;
             effect->lifetime = effect->age + kHoldFadeOut;
+            g_fading.push_back({effect, cutAt});
+        }
         effect.reset();
         return;
     }
@@ -251,8 +267,29 @@ void KeepHoldGlow(RE::NiPointer<RE::ShaderReferenceEffect> &effect, RE::Actor *a
         effect.reset();
         return;
     }
+    if (effect)
+        log::info("glow: gold on {} again: the last one {} (age {:.2f}, lifetime {:.2f})", NameAndId(actor),
+                  effect->finished ? "was ended" : "was fading", effect->age, effect->lifetime);
     effect.reset(actor->ApplyEffectShader(shader, kHoldSeconds));
-    log::debug("glow: gold on {}", NameAndId(actor));
+    log::info("glow: gold on {}{}", NameAndId(actor), effect ? "" : " -- FAILED");
+}
+
+void TickGlows()
+{
+    std::erase_if(g_fading, [](const Fading &f) {
+        const bool ended = !f.effect || f.effect->finished || f.effect->age >= f.effect->lifetime;
+        if (ended && f.effect)
+            log::info("glow: gold let go at {:.2f} s has ended: age {:.2f}, finished {}", f.cutAt, f.effect->age,
+                      f.effect->finished);
+        else if (f.effect && f.effect->age - f.cutAt > 5.0f)
+        {
+            log::warn("glow: gold let go at {:.2f} s is still on at {:.2f} -- its lifetime is not obeyed; ended",
+                      f.cutAt, f.effect->age);
+            f.effect->finished = true;
+            return true;
+        }
+        return ended;
+    });
 }
 
 void PreviewGlow(Glow glow)
