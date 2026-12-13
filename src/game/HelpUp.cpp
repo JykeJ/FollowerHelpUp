@@ -118,6 +118,16 @@ bool BleedingOut(RE::Actor *actor)
     return actor && actor->AsActorState() && actor->AsActorState()->IsBleedingOut();
 }
 
+// The player stands by someone only while they hold their own movement: a
+// defeat mod's blackout or scene takes it away (Death Alternative's
+// blackout, seen 2026-12-13: the player counted as a helper on a black
+// screen).
+bool PlayerInControl()
+{
+    const auto *controls = RE::ControlMap::GetSingleton();
+    return !controls || controls->IsMovementControlsEnabled();
+}
+
 bool Down(RE::Actor *actor)
 {
     return !actor || actor->IsDead() || BleedingOut(actor);
@@ -335,7 +345,7 @@ bool Step(Attempt &attempt, double now)
 
     HelpUpSeen seen;
     // Dismissed on the way counts as gone: they are nobody's helper now.
-    seen.helperAble = helper && !Down(helper) && helper->Is3DLoaded() && (InParty(helper) || helper->IsPlayerRef());
+    seen.helperAble = helper && !Down(helper) && helper->Is3DLoaded() && (InParty(helper) || (helper->IsPlayerRef() && PlayerInControl()));
     seen.helperInCombat = helper && (helper->IsInCombat() || helper->IsPlayerRef());
     seen.helperKnocked = Knocked(helper);
     seen.helperLeavesWhenAway = helper && helper->IsPlayerRef();
@@ -499,7 +509,7 @@ bool ChooseAndBegin(double now, const std::vector<RE::Actor *> &followers)
     std::vector<RE::Actor *> able;
     std::vector<HelperSeen> helpers;
     std::vector<RE::Actor *> mayHelp = followers;
-    if (CurrentDistances().playerHelps)
+    if (CurrentDistances().playerHelps && PlayerInControl())
         mayHelp.push_back(RE::PlayerCharacter::GetSingleton());
     for (RE::Actor *actor : mayHelp)
     {
