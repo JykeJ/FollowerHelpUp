@@ -3,13 +3,14 @@
 An SKSE plugin for Skyrim Special Edition. When one of your followers goes down in a
 fight (bleedout), another follower runs over through the fight and helps them up.
 
-No scripts, no plugin file (.esp), no packages, no forms of its own. The follower who
+No scripts, no plugin file (.esp), no packages, nothing of its own in your save. The follower who
 helps is never taken out of combat: the engine's own combat AI is nudged towards the
 fallen and goes on blocking and swinging at whatever is in the way.
 
-Followers also help the player up, when a death-alternative mod puts the player down (see below).
+Followers also help the player up: when a death-alternative mod puts the player down, or, with
+none installed, through the mod's own fall, off unless you switch it on (see below).
 
-**Status:** 0.2.0, built and played on Skyrim SE 1.6.1170. Licence: GPL-3.0.
+**Status:** 0.3.0, built and played on Skyrim SE 1.6.1170. Licence: GPL-3.0.
 
 The mod does nothing while everyone is on their feet. It wakes when the game itself says
 one of your followers went into bleedout, works for as long as someone is down or being
@@ -17,7 +18,8 @@ helped, and goes back to sleep.
 
 ## What happens
 
-1. A follower is in bleedout, alive, in the loaded area.
+1. A follower is in bleedout, alive, in the loaded area. Nobody runs to them in the first
+   second, so the fall plays out.
 2. The nearest follower who can help is chosen: on their feet, in the fight, not already
    helping, with stamina for it (30% of their maximum), and standing no further away than
    their own **run distance**.
@@ -32,6 +34,11 @@ helped, and goes back to sleep.
 
 With SKSE Menu Framework installed, a ring hangs over the place the fallen lies: empty
 while the helper runs over, filling during the 3 seconds they hold.
+
+**Glow.** While a help up holds, helper and fallen glow gold; it fades when the helper steps
+out of reach, or when the fallen stands. A follower who cannot go glows for a moment instead:
+green when too tired (not the stamina a raise costs), red when too hurt. Once for each reason,
+never a light that stays on. The switch is *Followers glow* in the menu, on by default.
 
 The numbers that keep it from being a free revive:
 
@@ -70,12 +77,24 @@ while a follower of yours is still standing near the enemy that beat you (its *A
 option); in play the extra time did not always come, so raise the timer. When your followers win
 the fight it stands you up itself; this mod adds the raise during the fight.
 
+**Your own fall.** With no death-alternative mod installed, the menu offers *Fall instead of
+dying*, off unless you switch it on. A killing blow then puts you down instead:
+
+- a follower can help you up, as they help each other (the ring, 3 s, 30% of your health);
+- a healing spell on you stands you up as well;
+- once your followers win the fight, you stand up by yourself;
+- if nobody comes within **20 s**, you die. Whatever happens, after 90 s down you die.
+
+While you are down the game cannot be saved. It is off on its own in a brawl and in beast
+form, and switching it off while down ends the fall. With a death-alternative mod installed
+(supported or not) the switch is not shown and that mod decides.
+
 **You help followers up.** Stand by a downed follower: the ring fills while you stay, and the raise
 costs 30% of your stamina as it costs a follower, with the same cover against blows. In a fight or
 out of one. Step away and it lets go at once, so a follower can come instead.
 
-Both have a switch in the menu (*Followers help you up*, *You help followers up*), saved with the run
-distances, on by default. *Followers help you up* is shown only when a supported defeat mod is
+Each has a switch in the menu (*Followers help you up*, *Fall instead of dying*, *You help
+followers up*), saved with the run distances; all on by default but the fall. *Followers help you up* is shown only when a supported defeat mod is
 installed. The page **Follower Help Up / Compatibility** names the defeat mod found in your load
 order and what to set in it.
 
@@ -150,9 +169,14 @@ Safe both ways.
 
 - No plugin file, no scripts, no forms, no factions, packages or spells; no record of the
   game is changed.
-- The only thing the mod keeps is the run distances set in the menu, and those are in the
+- The only thing the mod keeps is the run distances and switches set in the menu, and those are in the
   SKSE co-save (the `.skse` file beside the save), in the mod's own block. The save itself
   (`.ess`) holds nothing of ours. Remove the mod and SKSE drops the block by itself.
+- Your own fall marks your character essential in memory only, every frame, and takes the
+  mark off before every save; a save never holds it. Removing the mod with it switched on
+  leaves an ordinary mortal character (tried in play).
+- The glows are copies of a Skyrim.esm shader made while the game runs, with the mod's own
+  textures (`Textures\FollowerHelpUp`); every one still on is ended before a save.
 - What a help up changes in the game is what a potion would: the fallen's health goes up,
   the helper's stamina goes down.
 - While a follower runs over, their combat AI is given an area to move to -- an object of
