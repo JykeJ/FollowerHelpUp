@@ -77,7 +77,8 @@ void __stdcall Render()
             log::info("menu: the player's own fall: {}", ownFall ? "on" : "off");
         }
         Note(fmt::format("A killing blow puts you down instead. A follower can help you up, a healing spell can, and "
-                         "you stand up once your followers win the fight. If nobody comes within {:.0f} s, you die. "
+                         "you stand up once your followers win the fight. If nobody comes within {:.0f} s, or every follower "
+                         "in the fight is down too, you die. "
                          "Switching this off while down ends the fall.",
                          kOwnFallWaitSeconds));
     }

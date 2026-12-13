@@ -676,6 +676,16 @@ bool TickHelpUps(double now, const std::vector<RE::Actor *> &followers)
             return a && a->Is3DLoaded() && !Down(a) &&
                    IsNearPlayer(player->GetPosition().GetDistance(a->GetPosition()));
         });
+        // Every follower in the fight down too: one in bleedout, and none on
+        // their feet who is fighting or near. One told to wait far off and
+        // out of combat was not in this fight; one chasing an archer is.
+        const bool anyBleeding =
+            std::ranges::any_of(followers, [](RE::Actor *a) { return a && a->Is3DLoaded() && BleedingOut(a); });
+        const bool anyFighting = std::ranges::any_of(followers, [player](RE::Actor *a) {
+            return a && a->Is3DLoaded() && !Down(a) &&
+                   (a->IsInCombat() || IsNearPlayer(player->GetPosition().GetDistance(a->GetPosition())));
+        });
+        look.partyDown = anyBleeding && !anyFighting;
         look.threshold = ThresholdOf(player);
         if (StepOwnFall(now, look) == OwnFallEnd::StandUp)
         {

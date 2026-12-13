@@ -83,7 +83,8 @@ dying*, off unless you switch it on. A killing blow then puts you down instead:
 - a follower can help you up, as they help each other (the ring, 3 s, 30% of your health);
 - a healing spell on you stands you up as well;
 - once your followers win the fight, you stand up by yourself;
-- if nobody comes within **20 s**, you die. Whatever happens, after 90 s down you die.
+- if nobody comes within **20 s**, you die; if every follower in the fight goes down too, you
+  die a moment later (2 s), as nobody is left to come. Whatever happens, after 90 s down you die.
 
 While you are down the game cannot be saved. It is off on its own in a brawl and in beast
 form, and switching it off while down ends the fall. With a death-alternative mod installed

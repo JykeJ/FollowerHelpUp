@@ -34,13 +34,18 @@ OwnFallEnd OwnFallWait::Step(const OwnFallSeen &seen, double now) noexcept
     // up once it is over did not win it.
     if (!seen.partyFighting && !seen.followerStanding)
         calmStanding_ = false;
+    if (!seen.partyDown)
+        partyDownSince_ = -1.0;
+    else if (partyDownSince_ < 0.0)
+        partyDownSince_ = now;
 
     const double lain = now - downSince_;
     if (lain >= kOwnFallMaxSeconds)
-    {
-        ended_ = true;
-        return OwnFallEnd::Die;
-    }
+        return Die(OwnFallDeath::Cap);
+    // Every follower in the fight down as well, for a moment: nobody is left
+    // to come, and a follower the engine stands up later is no rescue.
+    if (partyDownSince_ >= 0.0 && now - partyDownSince_ >= kOwnFallWipeSeconds)
+        return Die(OwnFallDeath::PartyDown);
     // Won: there was a fight, it is over, and someone of ours stood as it
     // ended and stands still. Without the fight it was a fall or a trap; with
     // nobody standing as it ended the enemies merely left the fallen, and the
@@ -53,7 +58,13 @@ OwnFallEnd OwnFallWait::Step(const OwnFallSeen &seen, double now) noexcept
     }
     if (seen.helped || won || lain < kOwnFallWaitSeconds)
         return OwnFallEnd::None;
+    return Die(OwnFallDeath::NobodyCame);
+}
+
+OwnFallEnd OwnFallWait::Die(OwnFallDeath why) noexcept
+{
     ended_ = true;
+    death_ = why;
     return OwnFallEnd::Die;
 }
 
@@ -68,6 +79,8 @@ void OwnFallWait::Forget() noexcept
     calmSince_ = -1.0;
     fought_ = false;
     calmStanding_ = false;
+    partyDownSince_ = -1.0;
+    death_ = OwnFallDeath::None;
     stood_ = false;
     ended_ = false;
 }

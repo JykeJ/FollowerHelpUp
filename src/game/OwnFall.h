@@ -42,6 +42,7 @@ struct OwnFallLook
     bool helped{false};           // a helper is on the way to the player or by them
     bool partyFighting{false};    // the player or a follower is in combat
     bool followerStanding{false}; // a follower nearby is on their feet
+    bool partyDown{false};        // a follower in bleedout, and none in the fight on their feet
     float threshold{0.0f};        // the health at which the engine stands them up, for the log
 };
 

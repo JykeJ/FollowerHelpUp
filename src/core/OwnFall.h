@@ -25,6 +25,9 @@ inline constexpr double kOwnFallMaxSeconds = 90.0;
 // The fight over for this long, a follower standing: won, and the player
 // stands up. Combat blinks off and on; Last Man Standing asks twice too.
 inline constexpr double kOwnFallCalmSeconds = 3.0;
+// Every follower in the fight down for this long: nobody is left to come,
+// and the player dies then. Long enough that one look's slip is not a death.
+inline constexpr double kOwnFallWipeSeconds = 2.0;
 
 // What one look sees.
 struct OwnFallSeen
@@ -33,6 +36,16 @@ struct OwnFallSeen
     bool helped{false};           // a helper is on the way or by them
     bool partyFighting{false};    // the player or a follower is in combat
     bool followerStanding{false}; // a follower nearby is on their feet
+    bool partyDown{false};        // a follower in bleedout, and none of those in the fight on their feet
+};
+
+// Why the player died, for the log.
+enum class OwnFallDeath
+{
+    None,
+    NobodyCame, // nobody on the way or by them in time
+    PartyDown,  // every follower in the fight down too
+    Cap,        // down for the longest a fall may last
 };
 
 enum class OwnFallEnd
@@ -49,6 +62,12 @@ class OwnFallWait
     // Each look, by the mod's clock.
     [[nodiscard]] OwnFallEnd Step(const OwnFallSeen &seen, double now) noexcept;
 
+    // Why the last Die was said; None before it, and after Forget.
+    [[nodiscard]] OwnFallDeath Death() const noexcept
+    {
+        return death_;
+    }
+
     // How long the player has lain there, by `now`; 0 when not down.
     [[nodiscard]] double Since(double now) const noexcept;
 
@@ -56,12 +75,16 @@ class OwnFallWait
     void Forget() noexcept;
 
   private:
+    OwnFallEnd Die(OwnFallDeath why) noexcept;
+
     double downSince_{-1.0};
     double calmSince_{-1.0};
     bool fought_{false}; // a fight went on at some point of this fall
     bool calmStanding_{false}; // a follower stood all through this calm
     bool stood_{false};  // the stand-up was said: not again, and the cap still holds
     bool ended_{false};
+    double partyDownSince_{-1.0};
+    OwnFallDeath death_{OwnFallDeath::None};
 };
 
 } // namespace fhu

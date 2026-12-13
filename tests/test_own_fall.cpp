@@ -154,3 +154,44 @@ TEST_CASE("the whole party down when the fight ends is no win, even once the eng
     REQUIRE(won.Step(Calm(true), 6.0) == OwnFallEnd::None);
     REQUIRE(won.Step(Calm(true), 6.0 + kOwnFallCalmSeconds) == OwnFallEnd::StandUp);
 }
+
+TEST_CASE("every follower in the fight down for a moment: the player dies then, not at 20 s", "[ownfall]")
+{
+    // From play (2026-12-13 17:19:43): the player down, then both followers.
+    const OwnFallSeen allDown{.down = true, .partyFighting = true, .partyDown = true};
+    OwnFallWait wait;
+    REQUIRE(wait.Step(Fighting(), 0.0) == OwnFallEnd::None);
+    REQUIRE(wait.Step(allDown, 7.0) == OwnFallEnd::None);
+    REQUIRE(wait.Step(allDown, 7.0 + kOwnFallWipeSeconds - 0.5) == OwnFallEnd::None);
+    REQUIRE(wait.Step(allDown, 7.0 + kOwnFallWipeSeconds) == OwnFallEnd::Die);
+    REQUIRE(wait.Death() == OwnFallDeath::PartyDown);
+    REQUIRE(wait.Step(allDown, 7.5 + kOwnFallWipeSeconds) == OwnFallEnd::None);
+}
+
+TEST_CASE("one follower on their feet again within the moment: no death yet, and the count starts over", "[ownfall]")
+{
+    const OwnFallSeen allDown{.down = true, .partyFighting = true, .partyDown = true};
+    OwnFallWait wait;
+    REQUIRE(wait.Step(Fighting(), 0.0) == OwnFallEnd::None);
+    REQUIRE(wait.Step(allDown, 1.0) == OwnFallEnd::None);
+    REQUIRE(wait.Step(Fighting(), 1.0 + kOwnFallWipeSeconds - 0.5) == OwnFallEnd::None);
+    REQUIRE(wait.Step(allDown, 1.0 + kOwnFallWipeSeconds) == OwnFallEnd::None);
+    REQUIRE(wait.Step(allDown, 1.0 + 2.0 * kOwnFallWipeSeconds - 0.5) == OwnFallEnd::None);
+    REQUIRE(wait.Step(allDown, 1.0 + 2.0 * kOwnFallWipeSeconds) == OwnFallEnd::Die);
+}
+
+TEST_CASE("each death says why: nobody came, or the cap", "[ownfall]")
+{
+    OwnFallWait alone;
+    REQUIRE(alone.Step(Fighting(), 0.0) == OwnFallEnd::None);
+    REQUIRE(alone.Death() == OwnFallDeath::None);
+    REQUIRE(alone.Step(Fighting(), kOwnFallWaitSeconds) == OwnFallEnd::Die);
+    REQUIRE(alone.Death() == OwnFallDeath::NobodyCame);
+
+    OwnFallWait capped;
+    REQUIRE(capped.Step(Fighting(true), 0.0) == OwnFallEnd::None);
+    REQUIRE(capped.Step(Fighting(true), kOwnFallMaxSeconds) == OwnFallEnd::Die);
+    REQUIRE(capped.Death() == OwnFallDeath::Cap);
+    capped.Forget();
+    REQUIRE(capped.Death() == OwnFallDeath::None);
+}

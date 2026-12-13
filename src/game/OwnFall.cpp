@@ -418,9 +418,9 @@ OwnFallEnd StepOwnFall(double now, const OwnFallLook &look)
     saidNotOurs = engineDown && !down;
     if (down && !g_wasDown)
         log::info("own fall: the player is down (health {:.0f}, stands at {:.0f}, life state {}, in combat {}, party "
-                  "fighting {}, a follower standing {})",
+                  "fighting {}, a follower standing {}, every follower down {})",
                   Health(player), look.threshold, LifeState(player), player->IsInCombat(), look.partyFighting,
-                  look.followerStanding);
+                  look.followerStanding, look.partyDown);
     if (!down && g_wasDown)
         log::info("own fall: the player is {} after {:.1f} s (health {:.0f}, life state {})",
                   player->IsDead() ? "dead" : engineDown ? "still in bleedout, no longer by the own fall" : "up",
@@ -434,20 +434,22 @@ OwnFallEnd StepOwnFall(double now, const OwnFallLook &look)
     {
         g_lastSaid = now;
         log::info("own fall: down {:.1f} s -- health {:.0f} (stands at {:.0f}), life state {}, essential {}, in "
-                  "combat {}, party fighting {}, a follower standing {}, helper {}, flag lost {} time(s)",
+                  "combat {}, party fighting {}, a follower standing {}, every follower down {}, helper {}, flag "
+                  "lost {} time(s)",
                   g_wait.Since(now), Health(player), look.threshold, LifeState(player), FlagSet(player),
-                  player->IsInCombat(), look.partyFighting, look.followerStanding, look.helped,
+                  player->IsInCombat(), look.partyFighting, look.followerStanding, look.partyDown, look.helped,
                   g_engineCleared.load());
     }
     g_wasDown = down;
 
     const OwnFallEnd end = g_wait.Step(
         {.down = down, .helped = look.helped, .partyFighting = look.partyFighting,
-         .followerStanding = look.followerStanding},
+         .followerStanding = look.followerStanding, .partyDown = look.partyDown},
         now);
     if (end == OwnFallEnd::Die)
-        LetDie(player, g_wait.Since(now) >= kOwnFallMaxSeconds ? "down for the longest a fall may last"
-                                                               : "nobody came in time");
+        LetDie(player, g_wait.Death() == OwnFallDeath::Cap         ? "down for the longest a fall may last"
+                       : g_wait.Death() == OwnFallDeath::PartyDown ? "every follower in the fight is down too"
+                                                                   : "nobody came in time");
     else if (end == OwnFallEnd::StandUp)
         log::info("own fall: the fight is won and over -- the player stands up");
     return end;
