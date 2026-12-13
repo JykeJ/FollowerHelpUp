@@ -11,16 +11,20 @@ namespace fhu::game
 namespace
 {
 
-// How long a glow lasts; the one down a little longer; a preview longer
-// still, to outlast the menu closing.
+// How long a glow lasts; a preview longer, to outlast the menu closing.
 constexpr float kGlowSeconds = 1.5f;
-constexpr float kFallenSeconds = 3.0f;
 constexpr float kPreviewSeconds = 5.0f;
+// The gold of a help up: put on for this long, and normally let fade long
+// before -- the length is only there so that one lost track of ends itself.
+constexpr float kHoldSeconds = 30.0f;
+// How long the gold takes to come on and to fade.
+constexpr float kHoldFadeIn = 0.4f;
+constexpr float kHoldFadeOut = 0.6f;
 
 constexpr unsigned int kGhostRed = 0x000FE68C; // GhostRedFXShader
 
 // Shaders of Skyrim.esm, by editor id, that may read as stamina (green),
-// health (red) and down (gold). Which looks right on an actor in a fight is
+// health (red) and a help up (gold). Which looks right on an actor in a fight is
 // for play to show.
 constexpr std::array kTiredShaders{
     GlowShader{"GhostRed made green (own texture)", kGhostRed, Recolour::Green},
@@ -41,13 +45,13 @@ constexpr std::array kHurtShaders{
     GlowShader{"BerserkerFXS", 0x000FD7D9, Recolour::None},
     GlowShader{"LifeDetectedEnemy", 0x000DC209, Recolour::None},
 };
-constexpr std::array kFallenShaders{
+constexpr std::array kLiftingShaders{
     GlowShader{"GhostRed made gold (own texture)", kGhostRed, Recolour::Gold},
 };
 
 std::atomic<int> g_tired{0};
 std::atomic<int> g_hurt{0};
-std::atomic<int> g_fallen{0};
+std::atomic<int> g_lifting{0};
 std::atomic<bool> g_on{true};
 
 std::atomic<int> *ChoiceOf(Glow glow)
@@ -58,8 +62,8 @@ std::atomic<int> *ChoiceOf(Glow glow)
         return &g_tired;
     case Glow::Hurt:
         return &g_hurt;
-    case Glow::Fallen:
-        return &g_fallen;
+    case Glow::Lifting:
+        return &g_lifting;
     default:
         return nullptr;
     }
@@ -116,6 +120,15 @@ RE::TESEffectShader *MakeCopy(RE::TESEffectShader *from, Recolour recolour)
     made->fillTexture.textureName = recolour == Recolour::Green  ? "FollowerHelpUp\\GlowGreen.dds"
                                     : recolour == Recolour::Gold ? "FollowerHelpUp\\GlowGold.dds"
                                                                  : from->fillTexture.textureName.c_str();
+    // The gold comes on and fades softly: it stays on for as long as a help
+    // up holds, and is let go by a knock.
+    if (recolour == Recolour::Gold)
+    {
+        d.fillTextureEffectAlphaFadeInTime = kHoldFadeIn;
+        d.edgeEffectAlphaFadeInTime = kHoldFadeIn;
+        d.fillTextureEffectAlphaFadeOutTime = kHoldFadeOut;
+        d.edgeEffectAlphaFadeOutTime = kHoldFadeOut;
+    }
     made->particleShaderTexture.textureName = from->particleShaderTexture.textureName;
     made->holesTexture.textureName = from->holesTexture.textureName;
     made->membranePaletteTexture.textureName = from->membranePaletteTexture.textureName;
@@ -149,8 +162,8 @@ const char *Words(Glow glow)
         return "green, too tired";
     case Glow::Hurt:
         return "red, too hurt";
-    case Glow::Fallen:
-        return "gold, down";
+    case Glow::Lifting:
+        return "gold, helping up";
     default:
         return "none";
     }
@@ -166,8 +179,8 @@ std::span<const GlowShader> GlowShaders(Glow glow)
         return kTiredShaders;
     case Glow::Hurt:
         return kHurtShaders;
-    case Glow::Fallen:
-        return kFallenShaders;
+    case Glow::Lifting:
+        return kLiftingShaders;
     default:
         return {};
     }
@@ -209,9 +222,37 @@ void FlashGlow(RE::Actor *actor, Glow glow, bool always, float seconds)
         return;
     }
     if (seconds <= 0.0f)
-        seconds = glow == Glow::Fallen ? kFallenSeconds : kGlowSeconds;
+        seconds = kGlowSeconds;
     actor->ApplyEffectShader(shader, seconds);
     log::info("glow: {} {} ({})", NameAndId(actor), Words(glow), chosen->name);
+}
+
+void KeepHoldGlow(RE::NiPointer<RE::ShaderReferenceEffect> &effect, RE::Actor *actor, bool on)
+{
+    // Still on, and not yet fading?
+    const auto lasting = [&] {
+        return effect && !effect->finished && effect->lifetime - effect->age > kHoldFadeOut;
+    };
+    if (!on || !g_on.load() || !actor || !actor->Is3DLoaded())
+    {
+        // Let fade: what is left of it is cut to the fade, which the shader
+        // plays out to its end.
+        if (lasting())
+            effect->lifetime = effect->age + kHoldFadeOut;
+        effect.reset();
+        return;
+    }
+    if (lasting())
+        return;
+    const GlowShader *chosen = Chosen(Glow::Lifting);
+    auto *shader = chosen ? ShaderFor(*chosen) : nullptr;
+    if (!shader)
+    {
+        effect.reset();
+        return;
+    }
+    effect.reset(actor->ApplyEffectShader(shader, kHoldSeconds));
+    log::debug("glow: gold on {}", NameAndId(actor));
 }
 
 void PreviewGlow(Glow glow)

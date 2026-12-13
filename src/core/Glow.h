@@ -20,11 +20,16 @@ enum class Glow : std::uint8_t
     None,
     Tired, // green: not the stamina a raise costs, or fighting on after an attempt
     Hurt,  // red: their own health too low to go, or to go on
-    Fallen // gold, TEST BUILD: the one down, as they go down
+    Lifting // gold: helper and fallen, while the moment by them adds up
 };
 
 [[nodiscard]] Glow GlowFor(NoHelp why) noexcept;
 [[nodiscard]] Glow GlowFor(HelpUpEnd end) noexcept;
+
+// Whether a help up glows gold on both now: the helper by the fallen, on
+// their feet and within reach -- the steps the ring fills on. Not on the way
+// over; let go on a knock or a step away, back on the next clear step.
+[[nodiscard]] bool HoldGlows(const HelpUpState &state) noexcept;
 
 // What has glowed already, so that a reason glows once and a follower does
 // not flicker.

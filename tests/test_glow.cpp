@@ -100,3 +100,32 @@ TEST_CASE("cleared on a load: everything glows afresh", "[glow]")
     memory.Clear();
     REQUIRE(memory.ShouldGlow(kJenassa, kLydia, Glow::Tired, 1.0));
 }
+
+TEST_CASE("the pair glows gold while the moment by the fallen adds up, and not on the way or knocked", "[glow]")
+{
+    HelpUpStyle style;
+    // Begun by them: glowing from the start.
+    HelpUpState by = BeginHelpUp(0.0, style, 50.0f, /*run*/ true);
+    REQUIRE(HoldGlows(by));
+
+    // Running over: not yet.
+    HelpUpState running = BeginHelpUp(0.0, style, 2000.0f, /*run*/ true);
+    REQUIRE_FALSE(HoldGlows(running));
+
+    // Knocked by them: the glow lets go until the next clear step.
+    HelpUpSeen knocked;
+    knocked.distance = 50.0f;
+    knocked.helperKnocked = true;
+    REQUIRE(AdvanceHelpUp(by, knocked, 0.5, style) == HelpUpEnd::None);
+    REQUIRE_FALSE(HoldGlows(by));
+    HelpUpSeen clear;
+    clear.distance = 50.0f;
+    REQUIRE(AdvanceHelpUp(by, clear, 1.0, style) == HelpUpEnd::None);
+    REQUIRE(HoldGlows(by));
+
+    // A step out of reach lets go too.
+    HelpUpSeen away;
+    away.distance = style.reach + 50.0f;
+    REQUIRE(AdvanceHelpUp(by, away, 1.5, style) == HelpUpEnd::None);
+    REQUIRE_FALSE(HoldGlows(by));
+}

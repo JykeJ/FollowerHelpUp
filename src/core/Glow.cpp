@@ -24,6 +24,11 @@ Glow GlowFor(HelpUpEnd end) noexcept
     return end == HelpUpEnd::HelperHurt ? Glow::Hurt : Glow::None;
 }
 
+bool HoldGlows(const HelpUpState &state) noexcept
+{
+    return !state.walking && state.clear;
+}
+
 bool GlowMemory::ShouldGlow(ActorId fallen, ActorId helper, Glow glow, double now)
 {
     auto pair = std::ranges::find_if(m_pairs, [&](const Pair &p) { return p.fallen == fallen && p.helper == helper; });

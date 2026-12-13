@@ -177,14 +177,15 @@ void __stdcall RenderGlowTest()
         log::info("menu: glow who cannot help: {}", on ? "on" : "off");
     }
     Note("Test build. A follower too tired to help someone up glows green once; too hurt, red once; "
-         "the one down glows gold as they fall. "
+         "helper and fallen glow gold while a help up holds. "
          "Choices last until the game is closed.");
     Im::Separator();
     RenderGlowColumn(Glow::Tired, "Too tired (green)", "Pick one: the followers nearby glow with it.");
     Im::Separator();
     RenderGlowColumn(Glow::Hurt, "Too hurt (red)", "Pick one: the followers nearby glow with it.");
     Im::Separator();
-    RenderGlowColumn(Glow::Fallen, "Down (gold)", "The one down glows with it as they fall. Followers nearby show it now.");
+    RenderGlowColumn(Glow::Lifting, "Helping up (gold)",
+                     "Helper and fallen glow with it while the ring fills; it fades on a knock or a step away.");
 }
 
 } // namespace
