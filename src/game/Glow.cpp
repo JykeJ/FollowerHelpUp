@@ -47,16 +47,10 @@ constexpr std::array kHurtShaders{
     GlowShader{"BerserkerFXS", 0x000FD7D9, Recolour::None},
     GlowShader{"LifeDetectedEnemy", 0x000DC209, Recolour::None},
 };
-// TEST BUILD: the gold as it is, and others, each changed in one way.
+// The gold of a help up, chosen in play (glow-test-7): the gold made from
+// red, its colour and alpha half as strong again.
 constexpr std::array kLiftingShaders{
     GlowShader{"Gold, brighter", kGhostRed, Recolour::Gold, {.bright = 1.6f}},
-    GlowShader{"Amber: deep, warm", kGhostRed, Recolour::Gold,
-               {.texture = "FollowerHelpUp\\GlowGoldAmber.dds", .rgb = 0xD27819}},
-    GlowShader{"Amber, brighter", kGhostRed, Recolour::Gold,
-               {.texture = "FollowerHelpUp\\GlowGoldAmber.dds", .rgb = 0xD27819, .bright = 1.6f}},
-    GlowShader{"Warm gold, brighter (halfway)", kGhostRed, Recolour::Gold,
-               {.texture = "FollowerHelpUp\\GlowGoldWarm.dds", .bright = 1.6f}},
-    GlowShader{"Gold, brighter, amber edge", kGhostRed, Recolour::Gold, {.edgeRgb = 0xD27819, .bright = 1.6f}},
 };
 
 std::atomic<int> g_tired{0};

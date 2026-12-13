@@ -16,11 +16,6 @@ MAX_ALPHA = 228
 COLOURS = {
     'GlowGreen.dds': (0x24, 0x8C, 0x2C),  # the stamina bar's green, dimmed
     'GlowGold.dds': (0x8C, 0x6C, 0x12),   # gold
-    # TEST BUILD: other golds, to choose one from in play.
-    'GlowGoldSun.dds': (0xFF, 0xDC, 0x70),    # sun: pale yellow, bright
-    'GlowGoldAmber.dds': (0x9A, 0x58, 0x0C),  # amber: deep, warm
-    'GlowGoldPale.dds': (0xD8, 0xC8, 0x98),   # champagne: pale, soft
-    'GlowGoldWarm.dds': (0x93, 0x62, 0x0F),   # warm gold: halfway from gold to amber
 }
 
 

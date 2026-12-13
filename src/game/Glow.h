@@ -25,8 +25,8 @@ enum class Recolour : unsigned char
     Same // TEST BUILD: copied, nothing changed -- whether a copy shows at all
 };
 
-// TEST BUILD: how a gold copy differs from the gold as it is now -- one thing
-// at a time, so that the one chosen in play says what to keep.
+// How a copy differs from the plain recolour: its own texture, colour,
+// strength, edge or breathing.
 struct GoldLook
 {
     const char *texture = nullptr; // under Textures/; none: the gold texture
