@@ -35,8 +35,9 @@ void InstallOwnFall();
 void KeepOwnFallFlag();
 
 // Each look while anyone is down: the wait for a helper, and the end of it.
-// `helped`: a helper is on the way to the player or by them. Game thread.
-void StepOwnFall(double now, bool helped);
+// `helped`: a helper is on the way to the player or by them;
+// `partyFighting`: the player or a follower is in combat, for the log. Game thread.
+void StepOwnFall(double now, bool helped, bool partyFighting);
 
 // Before a save: the flag off, so the save never carries it.
 void OwnFallBeforeSave();

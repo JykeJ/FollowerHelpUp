@@ -4,6 +4,7 @@
 #include "core/OwnFall.h"
 #include "game/Log.h"
 #include "game/PlayerDown.h"
+#include "game/Settings.h"
 #include "game/State.h"
 
 #include <atomic>
@@ -28,8 +29,9 @@ constexpr Dll kOtherDeathDlls[] = {{L"PriceOfDefeat.dll", "PriceOfDefeat.dll"},
                                    {L"PlayerSelfRevive.dll", "PlayerSelfRevive.dll"}};
 
 std::atomic<bool> g_otherDeathMod{false};
-// The menu's switch, as saved (core/Distances.h), read here from the player's
-// update, which takes no lock: told on each load and each click.
+// The menu's switch, as saved (core/Distances.h), and the mod switched on in
+// the ini: read here from the player's update, which takes no lock; told on
+// each load and each click, and off from the start of a load to its end.
 std::atomic<bool> g_switch{false};
 RE::TESQuest *g_brawl{nullptr}; // DGIntimidateQuest, Skyrim.esm 0x47AE6
 
@@ -174,15 +176,24 @@ void KeepOwnFallFlag()
     g_owned = true;
 }
 
-void StepOwnFall(double now, bool helped)
+void StepOwnFall(double now, bool helped, bool partyFighting)
 {
     auto *player = Player();
     if (!player)
         return;
     const bool down = PlayerDownByOwnFall();
+    // In the engine's bleedout with the switch on, and yet not ours: say why, once.
+    static bool saidNotOurs = false;
+    const auto *state = player->AsActorState();
+    const bool engineDown = state && state->IsBleedingOut() && !player->IsDead();
+    if (engineDown && SwitchOn() && !down && !saidNotOurs)
+        log::info("own fall: the player is in bleedout but not by the own fall -- brawl quest running {}, "
+                  "death-alternative mod {}",
+                  Brawling(), AnyDeathModPresent());
+    saidNotOurs = engineDown && !down;
     if (down && !g_wasDown)
-        log::info("own fall: the player is down (health {:.0f}, life state {}, in combat {}, brawl {})",
-                  Health(player), LifeState(player), player->IsInCombat(), Brawling());
+        log::info("own fall: the player is down (health {:.0f}, life state {}, in combat {}, party fighting {})",
+                  Health(player), LifeState(player), player->IsInCombat(), partyFighting);
     if (!down && g_wasDown)
     {
         log::info("own fall: the player is {} after {:.1f} s (health {:.0f}, life state {})",
@@ -194,10 +205,10 @@ void StepOwnFall(double now, bool helped)
     if (down && now - g_lastSaid >= 2.0)
     {
         g_lastSaid = now;
-        log::info("own fall: down {:.1f} s -- health {:.0f}, life state {}, essential {}, in combat {}, helper {}, "
-                  "flag taken off by the engine {} time(s)",
-                  g_wait.Since(now), Health(player), LifeState(player), FlagSet(player), player->IsInCombat(), helped,
-                  g_engineCleared.load());
+        log::info("own fall: down {:.1f} s -- health {:.0f}, life state {}, essential {}, in combat {}, party "
+                  "fighting {}, helper {}, flag taken off by the engine {} time(s)",
+                  g_wait.Since(now), Health(player), LifeState(player), FlagSet(player), player->IsInCombat(),
+                  partyFighting, helped, g_engineCleared.load());
     }
     g_wasDown = down;
 
@@ -230,6 +241,7 @@ void OwnFallBeforeSave()
 
 void OwnFallBeforeLoad()
 {
+    g_switch = false;
     TakeFlagOff("a load");
     g_saved = false;
     g_dying = false;
@@ -240,19 +252,20 @@ void OwnFallBeforeLoad()
 
 void SetOwnFallSwitch(bool on)
 {
-    g_switch = on;
+    g_switch = on && CurrentSettings().enabled;
+    log::info("own fall: switch {}, brawl quest running {}", g_switch.load() ? "on" : "off", Brawling());
 }
 
 void OwnFallAfterLoad()
 {
-    g_switch = CurrentDistances().ownFall;
+    g_switch = CurrentDistances().ownFall && CurrentSettings().enabled;
     auto *player = Player();
     if (!player)
         return;
     // Read before the next frame puts ours back: what the save itself brought.
-    log::info("own fall: {}; the loaded player's essential flag is {}, life state {}",
+    log::info("own fall: {}; the loaded player's essential flag is {}, life state {}, brawl quest running {}",
               SwitchOn() ? "on in this save" : "off in this save", FlagSet(player) ? "ON" : "off",
-              LifeState(player));
+              LifeState(player), Brawling());
 }
 
 } // namespace fhu::game

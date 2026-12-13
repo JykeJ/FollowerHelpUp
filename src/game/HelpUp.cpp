@@ -607,7 +607,7 @@ bool TickHelpUps(double now, const std::vector<RE::Actor *> &followers)
     std::erase_if(g_attempts, [now](Attempt &a) { return Step(a, now); });
     const bool anyoneDown = ChooseAndBegin(now, followers);
     if (player)
-        StepOwnFall(now, BeingHelped(player->GetFormID()));
+        StepOwnFall(now, BeingHelped(player->GetFormID()), partyFighting);
     return anyoneDown || !g_attempts.empty() || !g_rests.empty() || !g_raised.empty();
 }
 
