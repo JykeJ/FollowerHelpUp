@@ -75,7 +75,14 @@ struct Attempt
     // The gold on each of them while the moment by them adds up (game/Glow.h).
     HoldGlow helperGlow;
     HoldGlow targetGlow;
+    // Ended in this tick's step; taken off the list once all have stepped.
+    bool over = false;
 };
+
+// How many may be on their way to one fallen at once. Two to the player: one
+// who cannot get there must not be what the player dies of (the user,
+// 2026-12-13), and the second sets out without waiting for the first to fail.
+constexpr int kHelpersForPlayer = 2;
 
 // Game thread, all of it; nothing here outlives a load (ResetHelpUps).
 std::vector<Attempt> g_attempts;
@@ -106,15 +113,28 @@ struct Unhelped
 };
 std::vector<Unhelped> g_unhelped;
 
-// When each of the fallen was first seen down, by the mod's clock: nobody
-// runs to them before kHelpDelaySeconds (core/Choose.h). Forgotten when they
-// are no longer down.
+// What is kept of each of the fallen while they are down, forgotten when
+// they are no longer: when they were first seen down, by the mod's clock
+// (nobody runs to them before kHelpDelaySeconds, core/Choose.h); how long
+// someone has stood by them in all -- the ring is theirs, and whoever comes
+// goes on from it (`heldNext`: what this tick's steps bring it to, taken once
+// all have stepped, so that two by them at once add one tick's time and not
+// two); and whose attempt for them last came to nothing.
 struct DownSince
 {
     std::uint32_t id{0};
     double since{0.0};
+    double held{0.0};
+    double heldNext{0.0};
+    std::uint32_t lastFailed{0};
 };
 std::vector<DownSince> g_downSince;
+
+DownSince *FallOf(std::uint32_t id)
+{
+    const auto found = std::ranges::find(g_downSince, id, &DownSince::id);
+    return found == g_downSince.end() ? nullptr : &*found;
+}
 
 // Who has glowed for whom (core/Glow.h): once a reason, no flicker.
 GlowMemory g_glows;
@@ -196,12 +216,19 @@ bool BeingHelped(std::uint32_t targetId)
     return std::ranges::any_of(g_attempts, [targetId](const Attempt &a) { return a.targetId == targetId; });
 }
 
-// A helper stands by them, within reach: not one only on the way.
+// A helper has reached them and is at it: not one only on the way. One
+// thrown back a step is still at it -- out of reach on their feet they are
+// the helper no more within kStraySeconds, and that ends it.
 bool HelperBy(std::uint32_t targetId)
 {
-    return std::ranges::any_of(g_attempts, [targetId](const Attempt &a) {
-        return a.targetId == targetId && !a.state.walking && a.state.inReach;
-    });
+    return std::ranges::any_of(
+        g_attempts, [targetId](const Attempt &a) { return a.targetId == targetId && !a.over && !a.state.walking; });
+}
+
+int HelpersOf(std::uint32_t targetId)
+{
+    return static_cast<int>(
+        std::ranges::count_if(g_attempts, [targetId](const Attempt &a) { return a.targetId == targetId && !a.over; }));
 }
 
 bool Resting(std::uint32_t helperId, double now)
@@ -379,7 +406,7 @@ void Report(const Attempt &attempt, RE::Actor *helper, RE::Actor *target, HelpUp
         state = fmt::format("; the helper {:.0f} away, health {:.0f}%, stamina {:.0f}%, in combat {}, fleeing {}",
                             attempt.lastDistance, health.max > 0.0f ? health.current / health.max * 100.0f : 0.0f,
                             stamina.max > 0.0f ? stamina.current / stamina.max * 100.0f : 0.0f, helper->IsInCombat(),
-                            combat ? (combat->IsFleeing() ? "true" : "false") : "unknown");
+                            combat && combat->state ? (combat->IsFleeing() ? "true" : "false") : "unknown");
     }
     log::info("help: {} -> {}: {} in {:.2f} s, {:.1f} s of it by them; knocked {}, out of reach {}{}{}",
               NameOrId(helper, attempt.helperId), NameOrId(target, attempt.targetId), what,
@@ -410,10 +437,12 @@ bool Step(Attempt &attempt, double now)
     attempt.lastDistance = seen.distance;
 
     // By the fallen, the helper is covered: a share of what they lost since
-    // the last step is given back. Not on the way over, and never to one who
-    // is down themself -- restoring health is what stands someone up.
+    // the last step is given back. Not on the way over, not out of reach
+    // (found reading it, 2026-12-13: one who had stepped away was still
+    // covered), and never to one who is down themself -- restoring health is
+    // what stands someone up.
     Stat health = ReadStat(helper, RE::ActorValue::kHealth);
-    if (seen.helperAble && !attempt.state.walking && attempt.lastHealth >= 0.0f)
+    if (seen.helperAble && !attempt.state.walking && attempt.lastHealth >= 0.0f && !(seen.distance > g_style.reach))
     {
         const float back = ShieldRefund(attempt.lastHealth, health.current, g_style.shield);
         if (auto *owner = helper->AsActorValueOwner(); owner && back > 0.0f)
@@ -426,12 +455,20 @@ bool Step(Attempt &attempt, double now)
     seen.helperHealthShare = health.max > 0.0f ? health.current / health.max : 1.0f;
 
     const HelpUpEnd end = AdvanceHelpUp(attempt.state, seen, now, g_style);
+    attempt.over = end != HelpUpEnd::None;
+    DownSince *fall = FallOf(attempt.targetId);
+    if (fall)
+        fall->heldNext = (std::max)(fall->heldNext, attempt.state.held);
     // From the step they arrive on, what they have is what is counted from.
     attempt.lastHealth = attempt.state.walking ? -1.0f : health.current;
-    // Gold on both while it adds up; fading on a knock, a step away, or the end.
+    // Gold on both while it adds up; fading on a knock, a step away, or the
+    // end. On the fallen for as long as anyone holds by them.
     const bool glowing = end == HelpUpEnd::None && HoldGlows(attempt.state);
+    const bool othersHold = std::ranges::any_of(g_attempts, [&](const Attempt &a) {
+        return &a != &attempt && a.targetId == attempt.targetId && !a.over && HoldGlows(a.state);
+    });
     KeepHoldGlow(attempt.helperGlow, helper, glowing, now);
-    KeepHoldGlow(attempt.targetGlow, target, glowing, now);
+    KeepHoldGlow(attempt.targetGlow, target, glowing || othersHold, now);
     if (end == HelpUpEnd::None)
     {
         // Kept aimed: put back if anything turned it off.
@@ -450,6 +487,13 @@ bool Step(Attempt &attempt, double now)
     bool failed = RestsAfter(end);
     if (end == HelpUpEnd::Raised && target)
     {
+        // The time by them is spent, stood or not: another by them now does
+        // not raise them again on its strength.
+        if (fall)
+            fall->held = fall->heldNext = 0.0;
+        for (Attempt &other : g_attempts)
+            if (&other != &attempt && other.targetId == attempt.targetId)
+                other.state.held = 0.0;
         paid = RaiseUp(helper, target);
         if (paid.stood)
         {
@@ -469,6 +513,9 @@ bool Step(Attempt &attempt, double now)
     }
     if (failed && g_style.restSeconds > 0.0)
         RestUntil(attempt.helperId, now + g_style.restSeconds);
+    // Another goes first next time, whatever the rest is (core/Choose.h).
+    if (failed && fall)
+        fall->lastFailed = attempt.helperId;
     PresentHelpUpEnd(attempt, (end == HelpUpEnd::Raised && paid.stood) ||
                                   (end == HelpUpEnd::AlreadyUp && !attempt.state.walking));
     Report(attempt, helper, target, end, now, paid);
@@ -489,7 +536,8 @@ void Begin(RE::Actor *helper, RE::Actor *target, float distance, double now)
     attempt.helperId = helper->GetFormID();
     attempt.targetId = target->GetFormID();
     attempt.lastDistance = distance;
-    attempt.state = BeginHelpUp(now, g_style, distance, /*run*/ true, kApproachMaxSeconds);
+    DownSince *fall = FallOf(attempt.targetId);
+    attempt.state = BeginHelpUp(now, g_style, distance, /*run*/ true, kApproachMaxSeconds, fall ? fall->held : 0.0);
     // Begun by them already: covered from this moment.
     if (!attempt.state.walking)
         attempt.lastHealth = ReadStat(helper, RE::ActorValue::kHealth).current;
@@ -500,6 +548,8 @@ void Begin(RE::Actor *helper, RE::Actor *target, float distance, double now)
         log::debug("help: {} cannot be drawn to {} ({:.0f} away) -- not begun", NameAndId(helper), NameAndId(target),
                    distance);
         RestUntil(attempt.helperId, now + g_style.restSeconds);
+        if (fall)
+            fall->lastFailed = attempt.helperId;
         return;
     }
     if (attempt.state.walking)
@@ -509,6 +559,8 @@ void Begin(RE::Actor *helper, RE::Actor *target, float distance, double now)
         log::info("help: {} helps {} up from {:.0f} away{}", NameAndId(helper), NameAndId(target), distance,
                   held || helper->IsPlayerRef() ? "" : " (no area to hold them there)");
     PresentHelpUpBegin(helper, target);
+    // The ring as far as the fallen's time has come already.
+    PresentHelpUpProgress(attempt, now);
     g_attempts.push_back(std::move(attempt));
 }
 
@@ -550,8 +602,17 @@ bool ChooseAndBegin(double now, const std::vector<RE::Actor *> &followers)
         auto seen = std::ranges::find(g_downSince, id, &DownSince::id);
         if (seen == g_downSince.end())
             seen = g_downSince.insert(g_downSince.end(), {id, now});
-        fallen.push_back({id, RaisedThisFight(id), BeingHelped(id), actor->IsPlayerRef(), now - seen->since});
+        FallenSeen one;
+        one.id = id;
+        one.raisedThisFight = RaisedThisFight(id);
+        one.beingHelped = HelpersOf(id) >= (actor->IsPlayerRef() ? kHelpersForPlayer : 1);
+        one.first = actor->IsPlayerRef();
+        one.downFor = now - seen->since;
+        one.lastFailed = seen->lastFailed;
+        fallen.push_back(one);
     }
+    // With anyone at all on the way: nothing to say of them, and no glow.
+    const auto helped = [](const FallenSeen &f) { return BeingHelped(f.id); };
     std::erase_if(g_downSince, [&](const DownSince &d) {
         return std::ranges::find(fallen, d.id, &FallenSeen::id) == fallen.end();
     });
@@ -559,17 +620,17 @@ bool ChooseAndBegin(double now, const std::vector<RE::Actor *> &followers)
     // now, is forgotten: the next time is said afresh.
     std::erase_if(g_unhelped, [&](const Unhelped &u) {
         const auto still = std::ranges::find(fallen, u.targetId, &FallenSeen::id);
-        return still == fallen.end() || still->beingHelped;
+        return still == fallen.end() || helped(*still);
     });
     {
         std::vector<ActorId> waiting;
         for (const FallenSeen &f : fallen)
-            if (!f.beingHelped)
+            if (!helped(f))
                 waiting.push_back(f.id);
         g_glows.KeepOnly(waiting);
     }
     for (std::size_t i = 0; i < fallen.size(); ++i)
-        if (fallen[i].raisedThisFight && !fallen[i].beingHelped &&
+        if (fallen[i].raisedThisFight && !helped(fallen[i]) &&
             std::ranges::find(g_unhelped, fallen[i].id, &Unhelped::targetId) == g_unhelped.end())
         {
             g_unhelped.push_back({fallen[i].id, "once"});
@@ -635,8 +696,7 @@ bool ChooseAndBegin(double now, const std::vector<RE::Actor *> &followers)
     {
         const FallenSeen &one = fallen[i];
         // Just fallen: nobody is meant to come yet, so nothing to say.
-        if (one.raisedThisFight || one.beingHelped || one.downFor + 1e-9 < kHelpDelaySeconds ||
-            std::ranges::any_of(pairs, [&](const Pairing &p) { return p.fallen == one.id; }))
+        if (one.raisedThisFight || helped(one) || one.downFor + 1e-9 < kHelpDelaySeconds)
             continue;
         std::string reasons, said;
         for (std::size_t h = 0; h < helpers.size(); ++h)
@@ -699,7 +759,16 @@ bool TickHelpUps(double now, const std::vector<RE::Actor *> &followers)
             r.outSince = now;
         return now - r.outSince >= kFightOverAfter;
     });
-    std::erase_if(g_attempts, [now](Attempt &a) { return Step(a, now); });
+    // Each attempt goes on from what the fallen's time had come to at the
+    // last tick; what the steps make of it is taken once all have stepped.
+    for (Attempt &a : g_attempts)
+        if (const DownSince *fall = FallOf(a.targetId))
+            a.state.held = (std::max)(a.state.held, fall->held);
+    for (Attempt &a : g_attempts)
+        Step(a, now);
+    std::erase_if(g_attempts, [](const Attempt &a) { return a.over; });
+    for (DownSince &fall : g_downSince)
+        fall.held = fall.heldNext;
     TickGlows(now);
     const bool anyoneDown = ChooseAndBegin(now, followers);
     // The player's own fall (game/OwnFall.h): its wait, and a fight won

@@ -6,13 +6,14 @@
 // (30%), enough to fight on and less than a healing spell or a potion
 // gives -- and never below the engine's own threshold for standing them
 // up, which a record may set higher. Vanilla bleedout itself is left as it
-// is; this only ends it sooner. The price is the helper's: they must stay by
-// the fallen, not knocked about, for a moment (3 s), fighting on all the
-// while within a small circle about them; a stagger or being pushed away
-// starts that moment again, and after a while (6 s) the attempt is given
-// up. Only a raise succeeds pays: a share of the helper's stamina, the
-// engine's own value, so a stamina overhaul's exhaustion comes along with
-// it. Once a fight per one raised. No Skyrim.
+// is; this only ends it sooner. The price is the helper's: someone must stay
+// by the fallen, not knocked about, for a moment (3 s) in all, fighting on
+// all the while within a small circle about them; a stagger or being pushed
+// away only stops the count, which is the fallen's and goes on with whoever
+// comes next, and an attempt that gets nowhere is given up (20 s). Only a
+// raise that succeeds pays: a share of the helper's stamina, the engine's
+// own value, so a stamina overhaul's exhaustion comes along with it. Once a
+// fight per one raised. No Skyrim.
 
 #include "core/Approach.h"
 #include "core/Settings.h"
@@ -127,8 +128,10 @@ struct HelpUpState
 
 // An attempt begun `distance` from the fallen. With `run`, and from further
 // than the reach, a walk over comes first, bounded by `maxWalkSeconds`.
+// `held`: the time already stood by this fallen in earlier attempts, since
+// they went down -- the time is theirs, and whoever comes goes on from it.
 [[nodiscard]] HelpUpState BeginHelpUp(double now, const HelpUpStyle &style, float distance = 0.0f, bool run = false,
-                                      double maxWalkSeconds = kApproachMaxSeconds) noexcept;
+                                      double maxWalkSeconds = kApproachMaxSeconds, double held = 0.0) noexcept;
 
 // What the game reads each tick while an attempt lasts.
 struct HelpUpSeen
@@ -155,10 +158,10 @@ struct HelpUpSeen
                                       const HelpUpStyle &style) noexcept;
 
 // How far the time by them has come, 0 to 1, for the look of it (a ring
-// over the fallen filling as the helper stays): nothing while still running
-// over, else the share of `holdSeconds` stood so far, waiting where it is
-// while the last step was a broken one. A moment of no length is always
-// full.
+// over the fallen filling as the helper stays): the share of `holdSeconds`
+// stood so far, waiting where it is while the helper is still running over
+// or the last step was a broken one. A moment of no length is always full
+// once they are there.
 [[nodiscard]] float HelpUpProgress(const HelpUpState &state, double now, const HelpUpStyle &style) noexcept;
 
 // How fast that share grows between two steps, per second, for a ring drawn

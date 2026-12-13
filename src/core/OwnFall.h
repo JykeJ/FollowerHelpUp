@@ -33,11 +33,11 @@ inline constexpr double kOwnFallWipeSeconds = 2.0;
 struct OwnFallSeen
 {
     bool down{false};             // the player lies in bleedout by the own fall
-    bool helped{false};           // a helper is by them, within reach (one only on the way is not)
+    bool helped{false};           // a helper has reached them and is at it (one only on the way is not)
     bool partyFighting{false};    // the player or a follower is in combat
     bool followerStanding{false}; // a follower nearby is on their feet
     bool partyDown{false};        // a follower in bleedout, and none of those in the fight on their feet
-    // How long they may lie there with nobody on the way: the balance's
+    // How long they may lie there with nobody helping them up: the balance's
     // (core/Settings.h, FallWaitSeconds).
     double waitSeconds{kOwnFallWaitSeconds};
 };
@@ -46,7 +46,7 @@ struct OwnFallSeen
 enum class OwnFallDeath
 {
     None,
-    NobodyCame, // nobody on the way or by them in time
+    NobodyCame, // nobody at helping them up in time
     PartyDown,  // every follower in the fight down too
     Cap,        // down for the longest a fall may last
 };
@@ -71,7 +71,8 @@ class OwnFallWait
         return death_;
     }
 
-    // How long of it nobody has been by them: what is held against the wait.
+    // How long of it nobody has been at helping them up, nor the fight being
+    // won: what is held against the wait.
     [[nodiscard]] double Waited() const noexcept
     {
         return waited_;

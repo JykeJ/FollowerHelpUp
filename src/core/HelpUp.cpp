@@ -73,10 +73,12 @@ bool RestsAfter(HelpUpEnd end) noexcept
            end == HelpUpEnd::Strayed;
 }
 
-HelpUpState BeginHelpUp(double now, const HelpUpStyle &style, float distance, bool run, double maxWalkSeconds) noexcept
+HelpUpState BeginHelpUp(double now, const HelpUpStyle &style, float distance, bool run, double maxWalkSeconds,
+                        double held) noexcept
 {
     HelpUpState state;
     state.startedAt = now;
+    state.held = (std::max)(0.0, held);
     state.deadline = now + (std::max)(style.maxSeconds, style.holdSeconds);
     state.lastStepAt = now;
     if (run && distance > style.reach)
@@ -173,13 +175,12 @@ HelpUpEnd AdvanceHelpUp(HelpUpState &state, const HelpUpSeen &seen, double now, 
 
 float HelpUpProgress(const HelpUpState &state, double now, const HelpUpStyle &style) noexcept
 {
-    if (state.walking)
-        return 0.0f;
     if (style.holdSeconds <= 0.0)
-        return 1.0f;
+        return state.walking ? 0.0f : 1.0f;
     // What has added up, and while the last step was a clear one what has
-    // passed since it; while it is broken the ring waits where it is.
-    const double sinceStep = state.clear ? (std::max)(0.0, now - state.lastStepAt) : 0.0;
+    // passed since it; while it is broken, or the helper still on the way,
+    // the ring waits where it is.
+    const double sinceStep = state.clear && !state.walking ? (std::max)(0.0, now - state.lastStepAt) : 0.0;
     return static_cast<float>(std::clamp((state.held + sinceStep) / style.holdSeconds, 0.0, 1.0));
 }
 

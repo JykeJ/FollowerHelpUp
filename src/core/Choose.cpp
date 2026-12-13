@@ -81,8 +81,9 @@ std::vector<Pairing> ChooseHelpers(std::span<const FallenSeen> fallen, std::span
                                    float holdReach)
 {
     // Every pair that could be begun: whether its fallen goes first, and
-    // whether its helper has just failed (resting -- which holds nobody back
-    // from the player, but lets another go before them).
+    // whether its helper is the one whose attempt for that fallen last came
+    // to nothing -- another goes before them, so that one who cannot get
+    // there does not keep everyone else from trying.
     struct Possible
     {
         bool first;
@@ -98,7 +99,8 @@ std::vector<Pairing> ChooseHelpers(std::span<const FallenSeen> fallen, std::span
             if (one.raisedThisFight || one.beingHelped || one.downFor + 1e-9 < kHelpDelaySeconds)
                 continue;
             if (WhyNoHelp(helper, i, one.id, holdReach, one.first) == NoHelp::None)
-                possible.push_back({one.first, helper.resting, {helper.id, one.id, helper.distanceTo[i]}});
+                possible.push_back({one.first, one.lastFailed != 0 && one.lastFailed == helper.id,
+                                    {helper.id, one.id, helper.distanceTo[i]}});
         }
 
     std::ranges::sort(possible, [](const Possible &x, const Possible &y) {
@@ -107,8 +109,8 @@ std::vector<Pairing> ChooseHelpers(std::span<const FallenSeen> fallen, std::span
                std::tie(x.first, y.failed, b.distance, b.helper, b.fallen);
     });
 
-    // The player's pairs first, of those the ones whose helper has not just
-    // failed, then the nearest; each side is promised once.
+    // The player's pairs first, in each the helper who did not fail them
+    // last, then the nearest; each side is promised once.
     std::vector<Pairing> chosen;
     for (const Possible &one : possible)
     {

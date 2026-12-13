@@ -482,3 +482,23 @@ TEST_CASE("a follower back within reach in time goes on from where they were; a 
     for (double t = 1.5; t <= 8.0 + 1e-9; t += 0.5)
         REQUIRE(AdvanceHelpUp(knocked, down, t, style) == HelpUpEnd::None);
 }
+
+TEST_CASE("the time by the fallen is the fallen's: the next attempt goes on from what was held", "[helpup]")
+{
+    // The user, 2026-12-13: the ring belongs to the one down. A helper pulled
+    // away, or another come in their place, does not begin it again.
+    const HelpUpStyle style; // 3 s
+    HelpUpState next = BeginHelpUp(10.0, style, 0.0f, false, kApproachMaxSeconds, /*held*/ 2.0);
+    REQUIRE(next.held == 2.0);
+    REQUIRE(HelpUpProgress(next, 10.0, style) == Catch::Approx(2.0f / 3.0f));
+    REQUIRE(AdvanceHelpUp(next, ByThem(), 10.5, style) == HelpUpEnd::None);
+    REQUIRE(AdvanceHelpUp(next, ByThem(), 11.0, style) == HelpUpEnd::Raised);
+
+    // Running over, the ring shows what is held already and waits there.
+    HelpUpState running = BeginHelpUp(10.0, style, 800.0f, true, kApproachMaxSeconds, 1.5);
+    REQUIRE(running.walking);
+    REQUIRE(AdvanceHelpUp(running, ByThem(600.0f), 11.0, style) == HelpUpEnd::None);
+    REQUIRE(HelpUpProgress(running, 11.0, style) == Catch::Approx(0.5f));
+    REQUIRE(HelpUpProgress(running, 12.0, style) == Catch::Approx(0.5f));
+    REQUIRE(HelpUpFillRate(running, style) == 0.0f);
+}

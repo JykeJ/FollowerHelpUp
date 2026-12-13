@@ -21,9 +21,9 @@ OwnFallEnd OwnFallWait::Step(const OwnFallSeen &seen, double now) noexcept
         lastAt_ = now;
     }
     // Held against the wait: the time since the last look, when nobody was
-    // by them then. A helper only on the way does not stop it -- one attempt
-    // after another that never arrived held the end off to the cap (seen
-    // 2026-12-13, 84 s down).
+    // helping them up then and the fight was not being won. A helper only on
+    // the way does not stop it -- one attempt after another that never
+    // arrived held the end off to the cap (seen 2026-12-13, 84 s down).
     if (!lastHelped_)
         waited_ += now - lastAt_;
     lastAt_ = now;
@@ -62,6 +62,9 @@ OwnFallEnd OwnFallWait::Step(const OwnFallSeen &seen, double now) noexcept
     // nobody standing as it ended the enemies merely left the fallen, and the
     // engine stands a follower up out of combat by itself -- all stay deadly.
     const bool won = fought_ && !seen.partyFighting && calmStanding_ && seen.followerStanding;
+    // The calm of a fight being won is not waited through either: with the
+    // wait used up in it, a blink of fighting killed at once.
+    lastHelped_ = seen.helped || won;
     if (won && !stood_ && now - calmSince_ >= kOwnFallCalmSeconds)
     {
         stood_ = true;

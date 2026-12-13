@@ -231,3 +231,25 @@ TEST_CASE("how long the player waits for a helper is the balance's, not a fixed 
     REQUIRE(longer.Step(fighting, kOwnFallWaitSeconds + 5.0) == OwnFallEnd::None);
     REQUIRE(longer.Step(fighting, 45.0) == OwnFallEnd::Die);
 }
+
+TEST_CASE("the wait does not run while the fight is being won", "[ownfall]")
+{
+    // Found reading the rule (2026-12-13): with the wait used up during the
+    // calm, one look of fighting killed the player half a second before they
+    // would have stood.
+    OwnFallWait wait;
+    REQUIRE(wait.Step(Fighting(), 0.0) == OwnFallEnd::None);
+    REQUIRE(wait.Step(Calm(), kOwnFallWaitSeconds - 2.0) == OwnFallEnd::None);
+    REQUIRE(wait.Step(Calm(), kOwnFallWaitSeconds + 0.5) == OwnFallEnd::None);
+    REQUIRE(wait.Waited() == kOwnFallWaitSeconds - 2.0);
+    // A blink of fighting: the calm begins again, and nobody dies of it.
+    REQUIRE(wait.Step(Fighting(), kOwnFallWaitSeconds + 0.6) == OwnFallEnd::None);
+    REQUIRE(wait.Step(Calm(), kOwnFallWaitSeconds + 1.0) == OwnFallEnd::None);
+    REQUIRE(wait.Step(Calm(), kOwnFallWaitSeconds + 1.0 + kOwnFallCalmSeconds) == OwnFallEnd::StandUp);
+
+    // A calm nobody of ours stands through is no winning: the wait runs.
+    OwnFallWait lost;
+    REQUIRE(lost.Step(Fighting(), 0.0) == OwnFallEnd::None);
+    REQUIRE(lost.Step(Calm(false), 1.0) == OwnFallEnd::None);
+    REQUIRE(lost.Step(Calm(false), kOwnFallWaitSeconds) == OwnFallEnd::Die);
+}

@@ -24,9 +24,10 @@ struct FallenSeen
 {
     ActorId id{0};
     bool raisedThisFight{false}; // once a fight each (core/HelpUp.h)
-    bool beingHelped{false};     // someone is already on their way, or by them
+    bool beingHelped{false};     // as many as they take are on their way or by them already
     bool first{false};           // helped before anyone else down: the player
     double downFor{kHelpDelaySeconds}; // how long since they were first seen down
+    ActorId lastFailed{0};       // whose attempt for them last came to nothing; 0 for nobody's
 };
 
 // A follower who might help.
@@ -90,8 +91,8 @@ struct Pairing
 };
 
 // The pairs to begin now: the fallen marked `first` (the player) before
-// anyone else (and to them a follower who has not just failed before one who
-// has), then nearest first. A fallen takes one helper and a
+// anyone else, then a helper who did not fail that fallen last before the
+// one who did, then nearest first. A fallen takes one helper and a
 // helper one fallen. A pair is possible when the fallen is neither raised
 // this fight nor being helped and has been down kHelpDelaySeconds, and the helper is able, in the fight, not
 // busy, not resting, has the stamina (neither asked of one going to the

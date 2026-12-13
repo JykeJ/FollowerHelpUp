@@ -358,27 +358,40 @@ TEST_CASE("to the player down a follower goes tired or resting; to a follower do
     REQUIRE(WhyNoHelp(far, 0, kPlayer, kHold, true) == NoHelp::TooFar);
 }
 
-TEST_CASE("to the player down, a follower who has not just failed goes before one who has, however near", "[choose]")
+TEST_CASE("the one who failed last for a fallen lets another go first, resting or not", "[choose]")
 {
-    // The user, 2026-12-13: Lydia went first, was held up by the enemies on
-    // her, and went again and again while Jenassa stood free. The next try is
-    // the other's.
+    // From play (2026-12-13 19:42): Lydia set out to the fallen player again
+    // and again while Jenassa stood free. Told apart from the rest after a
+    // failure: with a rest of no length the same one was asked every tick.
     constexpr ActorId kPlayer = 0x14;
     FallenSeen player = Down(kPlayer);
     player.first = true;
-    HelperSeen lydia = Helper(kLydia, {300.0f});
-    lydia.resting = true;
+    player.lastFailed = kLydia;
+    const HelperSeen lydia = Helper(kLydia, {300.0f});
     const HelperSeen jenassa = Helper(kJenassa, {900.0f});
     REQUIRE(ChooseHelpers(std::vector{player}, std::vector{lydia, jenassa}, kHold) ==
             std::vector<Pairing>{{kJenassa, kPlayer, 900.0f}});
 
-    // Nobody else able: the one who failed goes again at once.
-    HelperSeen far = Helper(kJenassa, {5000.0f});
+    // Nobody else able: the one who failed goes again.
+    const HelperSeen far = Helper(kJenassa, {5000.0f});
     REQUIRE(ChooseHelpers(std::vector{player}, std::vector{lydia, far}, kHold) ==
             std::vector<Pairing>{{kLydia, kPlayer, 300.0f}});
 
-    // Neither having failed, the nearer goes, as ever.
-    lydia.resting = false;
+    // Nobody having failed, the nearer goes, as ever.
+    player.lastFailed = 0;
     REQUIRE(ChooseHelpers(std::vector{player}, std::vector{lydia, jenassa}, kHold) ==
+            std::vector<Pairing>{{kLydia, kPlayer, 300.0f}});
+
+    // The same between followers.
+    FallenSeen faendal = Down(kFaendal);
+    faendal.lastFailed = kLydia;
+    REQUIRE(ChooseHelpers(std::vector{faendal}, std::vector{lydia, jenassa}, kHold) ==
+            std::vector<Pairing>{{kJenassa, kFaendal, 900.0f}});
+
+    // Resting alone puts nobody behind another on the way to the player.
+    HelperSeen rested = lydia;
+    rested.resting = true;
+    player.lastFailed = 0;
+    REQUIRE(ChooseHelpers(std::vector{player}, std::vector{rested, jenassa}, kHold) ==
             std::vector<Pairing>{{kLydia, kPlayer, 300.0f}});
 }

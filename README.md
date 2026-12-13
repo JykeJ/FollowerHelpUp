@@ -26,10 +26,10 @@ helped, and goes back to sleep.
 3. They run over. The time allowed grows with the distance (4 s plus 1 s per 150 units,
    between 8 and 20 s); a run that gets no closer for 3 s is given up.
 4. Within 200 units of the fallen they have to spend **3 seconds** on their feet, in all.
-   A stagger, a knockdown or a step too far stops the count; it goes on from where it was
-   when they are back. A helper the fight pulls out of reach for 2 s is the helper no more:
-   another follower may come in their place. While they hold there they are covered: **half of the health they
-   lose is given back** to them.
+   A stagger, a knockdown or a step too far stops the count. The count is the fallen's: a
+   helper the fight pulls out of reach for 2 s is the helper no more, and whoever comes
+   next goes on from where it was. While they hold there, within reach, they are covered:
+   **half of the health they lose is given back** to them.
 5. The fallen stands with **30% of their health**. The helper pays **30% of their maximum
    stamina**. A line on the screen says who helped whom.
 
@@ -48,8 +48,9 @@ The numbers that keep it from being a free revive:
 - a helper whose own health falls under 25% lets go and fights on, and does not go to
   help at all while that hurt;
 - an attempt that gets nowhere is given up after 20 s by the fallen;
-- a helper whose attempt failed fights on for 5 s before trying again;
-- one helper per fallen, one fallen per helper.
+- a helper whose attempt failed fights on for 5 s before trying again, and lets another
+  go first;
+- one helper per fallen (two may go to you), one fallen per helper.
 
 ## The player
 
@@ -71,9 +72,10 @@ death-alternative mod that puts you down. Supported:
 When one of them puts you down, a follower runs over, the ring fills over you, and when it is full
 the mod asks that mod to stand you up, with the same share of health a follower gets. A follower
 goes to you before a downed follower, and goes tired or not: stamina does not hold them back from
-you (they pay what they have), nor does the rest after an attempt given up -- but the follower who
-has just failed lets another go first. Otherwise the rules are a follower's (run distance, their own
-health, once a fight). Each of these mods keeps its own clock: if no follower gets there in time, it stands
+you (they pay what they have), nor does the rest after an attempt given up. Two followers may set
+out to you at once, so that one who cannot get there does not keep the help from you: the first to
+arrive begins, and the ring goes on with whoever stands by you. Otherwise the rules are a follower's
+(run distance, their own health, once a fight). Each of these mods keeps its own clock: if no follower gets there in time, it stands
 you up itself or goes on to its defeat scenario, as it would without this mod. Shadow of Skyrim
 keeps you down for its *Bleedout Timer* (6 s by default), and by its own scripts for 30 s more
 while a follower of yours is still standing near the enemy that beat you (its *Allow revive*
@@ -86,8 +88,9 @@ dying*, off unless you switch it on. A killing blow then puts you down instead:
 - a follower can help you up, as they help each other (the ring, 3 s, 30% of your health);
 - a healing spell on you stands you up as well;
 - once your followers win the fight, you stand up by yourself;
-- with nobody standing by you for **20 s** in all (the Balance page's *Fallen: wait for a
-  helper*; the time a helper stands by you is not counted, a helper still on the way is), you die; if every follower in the fight goes down too, you
+- with nobody helping you up for **20 s** in all (the Balance page's *Fallen: wait for a
+  helper*; the time a helper who has reached you is at it is not counted, nor the calm of a
+  fight being won; a helper still on the way is), you die; if every follower in the fight goes down too, you
   die a moment later (2 s), as nobody is left to come. Whatever happens, after 90 s down you die.
 
 While you are down the game cannot be saved. It is off on its own in a brawl and in beast
