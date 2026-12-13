@@ -1,6 +1,7 @@
 #pragma once
-// The glow on a follower who cannot help (core/Glow.h): one of the game's own
-// effect shaders, played on them for a moment. Nothing of it is saved.
+// The glow on a follower who cannot help (core/Glow.h): an effect shader,
+// played on them for a moment. Nothing of it is saved: before a save, every
+// glow of ours still on is ended (ForgetGlowsBeforeSave).
 
 #include "core/Glow.h"
 
@@ -14,16 +15,25 @@ class Actor;
 namespace fhu::game
 {
 
-// A shader of Skyrim.esm the glow may use.
+// How a shader of Skyrim.esm is used: as it is, or copied while the game
+// runs and given our own texture (assets/Textures/FollowerHelpUp) and colour.
+enum class Recolour : unsigned char
+{
+    None,
+    Green,
+    Gold
+};
+
 struct GlowShader
 {
     const char *name;
-    unsigned int formId;
+    unsigned int formId; // in Skyrim.esm: the shader, or the one copied
+    Recolour recolour;
 };
 
 // TEST BUILD: the shaders to choose from, for each colour, and which is in
 // use. The choice is the menu's, lives until the game is closed, and is not
-// saved. Once a pair is chosen in play, it is fixed here and the choice goes.
+// saved. Once a set is chosen in play, it is fixed here and the choice goes.
 [[nodiscard]] std::span<const GlowShader> GlowShaders(Glow glow);
 [[nodiscard]] int ChosenGlowShader(Glow glow);
 void ChooseGlowShader(Glow glow, int index);
@@ -33,11 +43,15 @@ void ChooseGlowShader(Glow glow, int index);
 void SetGlowOn(bool on);
 
 // Plays the glow on `actor` for a moment, if the switch is on (or `always`).
-// Game thread. Never on the player.
-// `seconds` 0: the usual moment.
+// `seconds` 0: the usual moment. Game thread. Never on the player.
 void FlashGlow(RE::Actor *actor, Glow glow, bool always = false, float seconds = 0.0f);
 
 // From the menu's thread: the glow, played on every follower nearby, to see it.
 void PreviewGlow(Glow glow);
+
+// Before the game writes a save: a glow of ours that is still on is ended,
+// and points at the shader of Skyrim.esm it was copied from, so that the
+// save never names a shader that exists only while the game runs.
+void ForgetGlowsBeforeSave();
 
 } // namespace fhu::game

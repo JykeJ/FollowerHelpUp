@@ -10,6 +10,7 @@
         SKSE\Plugins\FollowerHelpUp.ini
         SKSE\Plugins\FollowerHelpUp.LICENSE.txt
         SKSE\Plugins\FollowerHelpUp.THIRD-PARTY.txt
+        Textures\FollowerHelpUp\*.dds   (when assets\Textures holds any)
 
     The version is the one in CMakeLists.txt. The licence goes along with
     the DLL, as the GPL asks, and so do the notices of the libraries
@@ -17,10 +18,18 @@
 
     Build first: tools\build.ps1 -Preset plugin -Test
 
+.PARAMETER Name
+    A name for a test build: dist\FollowerHelpUp-<Name>.zip, so that it never
+    takes the place of a release's archive.
+
 .EXAMPLE
     .\tools\package.ps1
+.EXAMPLE
+    .\tools\package.ps1 -Name glow-test
 #>
-param()
+param(
+    [string] $Name = ''
+)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -53,15 +62,20 @@ $contents = [ordered]@{
 foreach ($from in $contents.Keys) {
     Copy-Item $from (Join-Path $inside $contents[$from])
 }
+$textures = Join-Path $root 'assets\Textures'
+if (Test-Path $textures) {
+    Copy-Item -Recurse $textures (Join-Path $scratch 'Textures')
+}
 
 $null = New-Item -ItemType Directory -Force (Join-Path $root 'dist')
-$archive = Join-Path $root "dist\FollowerHelpUp-$version.zip"
+$label = if ($Name) { $Name } else { $version }
+$archive = Join-Path $root "dist\FollowerHelpUp-$label.zip"
 if (Test-Path $archive) {
     Remove-Item -Force $archive
 }
-Compress-Archive -Path (Join-Path $scratch 'SKSE') -DestinationPath $archive
+Compress-Archive -Path (Get-ChildItem $scratch).FullName -DestinationPath $archive
 
 Write-Host "Packed $archive"
-foreach ($file in Get-ChildItem $inside) {
-    Write-Host ('  {0,10}  SKSE\Plugins\{1}' -f $file.Length, $file.Name)
+foreach ($file in Get-ChildItem -Recurse -File $scratch) {
+    Write-Host ('  {0,10}  {1}' -f $file.Length, $file.FullName.Substring($scratch.Length + 1))
 }

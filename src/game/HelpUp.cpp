@@ -491,6 +491,11 @@ bool ChooseAndBegin(double now, const std::vector<RE::Actor *> &followers)
             if (!f.beingHelped)
                 waiting.push_back(f.id);
         g_glows.KeepOnly(waiting);
+        // TEST BUILD: the one down glows gold as they go down, and again
+        // whenever they are left waiting once more.
+        for (std::size_t i = 0; i < fallen.size(); ++i)
+            if (!fallen[i].beingHelped && g_glows.ShouldGlow(fallen[i].id, fallen[i].id, Glow::Fallen, now))
+                FlashGlow(down[i], Glow::Fallen);
     }
     for (std::size_t i = 0; i < fallen.size(); ++i)
         if (fallen[i].raisedThisFight && !fallen[i].beingHelped &&

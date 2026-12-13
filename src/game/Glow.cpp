@@ -11,31 +11,57 @@ namespace fhu::game
 namespace
 {
 
-// How long a glow lasts; a preview longer, to outlast the menu closing.
+// How long a glow lasts; the one down a little longer; a preview longer
+// still, to outlast the menu closing.
 constexpr float kGlowSeconds = 1.5f;
+constexpr float kFallenSeconds = 3.0f;
 constexpr float kPreviewSeconds = 5.0f;
 
-// Shaders of Skyrim.esm, by editor id, that may read as stamina (green) and
-// health (red). Which looks right on an actor in a fight is for play to show.
+constexpr unsigned int kGhostRed = 0x000FE68C; // GhostRedFXShader
+
+// Shaders of Skyrim.esm, by editor id, that may read as stamina (green),
+// health (red) and down (gold). Which looks right on an actor in a fight is
+// for play to show.
 constexpr std::array kTiredShaders{
-    GlowShader{"EnchArmorStaminaFXS", 0x00092DED}, GlowShader{"AdrenalineRushFXS", 0x0010F4A8},
-    GlowShader{"AbsorbGreenFXS", 0x000ABF07},      GlowShader{"EnchGreenFXShader", 0x0005D606},
-    GlowShader{"EnchDamageGreenFXS", 0x0010ECCE},  GlowShader{"AlchArmorPoisonFXS", 0x0010BEAD},
+    GlowShader{"GhostRed made green (own texture)", kGhostRed, Recolour::Green},
+    GlowShader{"EnchArmorStaminaFXS", 0x00092DED, Recolour::None},
+    GlowShader{"AdrenalineRushFXS", 0x0010F4A8, Recolour::None},
+    GlowShader{"AbsorbGreenFXS", 0x000ABF07, Recolour::None},
+    GlowShader{"EnchGreenFXShader", 0x0005D606, Recolour::None},
+    GlowShader{"EnchDamageGreenFXS", 0x0010ECCE, Recolour::None},
+    GlowShader{"AlchArmorPoisonFXS", 0x0010BEAD, Recolour::None},
 };
 constexpr std::array kHurtShaders{
-    GlowShader{"EnchArmorHealthFXS", 0x00092DEC}, GlowShader{"DamageHealthFXS", 0x000B93D8},
-    GlowShader{"AbsorbHealthFXS", 0x000ABEFF},    GlowShader{"EnchRedFXShader", 0x000D7661},
-    GlowShader{"BerserkerFXS", 0x000FD7D9},       GlowShader{"GhostRedFXShader", 0x000FE68C},
-    GlowShader{"LifeDetectedEnemy", 0x000DC209},
+    GlowShader{"GhostRedFXShader", kGhostRed, Recolour::None},
+    GlowShader{"EnchArmorHealthFXS", 0x00092DEC, Recolour::None},
+    GlowShader{"DamageHealthFXS", 0x000B93D8, Recolour::None},
+    GlowShader{"AbsorbHealthFXS", 0x000ABEFF, Recolour::None},
+    GlowShader{"EnchRedFXShader", 0x000D7661, Recolour::None},
+    GlowShader{"BerserkerFXS", 0x000FD7D9, Recolour::None},
+    GlowShader{"LifeDetectedEnemy", 0x000DC209, Recolour::None},
+};
+constexpr std::array kFallenShaders{
+    GlowShader{"GhostRed made gold (own texture)", kGhostRed, Recolour::Gold},
 };
 
 std::atomic<int> g_tired{0};
 std::atomic<int> g_hurt{0};
+std::atomic<int> g_fallen{0};
 std::atomic<bool> g_on{true};
 
 std::atomic<int> *ChoiceOf(Glow glow)
 {
-    return glow == Glow::Tired ? &g_tired : glow == Glow::Hurt ? &g_hurt : nullptr;
+    switch (glow)
+    {
+    case Glow::Tired:
+        return &g_tired;
+    case Glow::Hurt:
+        return &g_hurt;
+    case Glow::Fallen:
+        return &g_fallen;
+    default:
+        return nullptr;
+    }
 }
 
 const GlowShader *Chosen(Glow glow)
@@ -48,15 +74,98 @@ const GlowShader *Chosen(Glow glow)
     return index >= 0 && static_cast<std::size_t>(index) < shaders.size() ? &shaders[index] : nullptr;
 }
 
+// Red made green: the red and green of every colour change places. Red made
+// gold: the red stays, green follows it at three quarters, blue is what green was.
+RE::Color Recoloured(const RE::Color &c, Recolour recolour)
+{
+    RE::Color out = c;
+    if (recolour == Recolour::Green)
+    {
+        out.red = c.green;
+        out.green = c.red;
+    }
+    else if (recolour == Recolour::Gold)
+    {
+        out.green = static_cast<std::uint8_t>(c.red * 3 / 4);
+        out.blue = c.green;
+    }
+    return out;
+}
+
+// The copies, made the first time each is wanted, on the game thread, and
+// kept until the game is closed. Never in a save (ForgetGlowsBeforeSave).
+struct Made
+{
+    RE::TESEffectShader *shader = nullptr;
+    RE::TESEffectShader *from = nullptr;
+};
+std::array<Made, 3> g_made{}; // by Recolour
+
+RE::TESEffectShader *MakeCopy(RE::TESEffectShader *from, Recolour recolour)
+{
+    auto *factory = RE::IFormFactory::GetConcreteFormFactoryByType<RE::TESEffectShader>();
+    auto *made = factory ? factory->Create() : nullptr;
+    if (!made)
+        return nullptr;
+    made->data = from->data;
+    auto &d = made->data;
+    for (RE::Color *c : {&d.fillTextureEffectColorKey1, &d.fillTextureEffectColorKey2, &d.fillTextureEffectColorKey3,
+                         &d.edgeEffectColor, &d.colorKey1, &d.colorKey2, &d.colorKey3, &d.edgeColor})
+        *c = Recoloured(*c, recolour);
+    made->fillTexture.textureName =
+        recolour == Recolour::Green ? "FollowerHelpUp\\GlowGreen.dds" : "FollowerHelpUp\\GlowGold.dds";
+    made->particleShaderTexture.textureName = from->particleShaderTexture.textureName;
+    made->holesTexture.textureName = from->holesTexture.textureName;
+    made->membranePaletteTexture.textureName = from->membranePaletteTexture.textureName;
+    made->particlePaletteTexture.textureName = from->particlePaletteTexture.textureName;
+    return made;
+}
+
+RE::TESEffectShader *ShaderFor(const GlowShader &glow)
+{
+    auto *from = RE::TESForm::LookupByID<RE::TESEffectShader>(glow.formId);
+    if (!from || glow.recolour == Recolour::None)
+        return from;
+    Made &made = g_made[static_cast<std::size_t>(glow.recolour)];
+    if (!made.shader)
+    {
+        made.shader = MakeCopy(from, glow.recolour);
+        made.from = from;
+        log::info("glow: made {} from {:08X}: {}", glow.name, glow.formId, made.shader ? "done" : "FAILED");
+    }
+    return made.shader;
+}
+
+const char *Words(Glow glow)
+{
+    switch (glow)
+    {
+    case Glow::Tired:
+        return "green, too tired";
+    case Glow::Hurt:
+        return "red, too hurt";
+    case Glow::Fallen:
+        return "gold, down";
+    default:
+        return "none";
+    }
+}
+
 } // namespace
 
 std::span<const GlowShader> GlowShaders(Glow glow)
 {
-    if (glow == Glow::Tired)
+    switch (glow)
+    {
+    case Glow::Tired:
         return kTiredShaders;
-    if (glow == Glow::Hurt)
+    case Glow::Hurt:
         return kHurtShaders;
-    return {};
+    case Glow::Fallen:
+        return kFallenShaders;
+    default:
+        return {};
+    }
 }
 
 int ChosenGlowShader(Glow glow)
@@ -85,18 +194,19 @@ void FlashGlow(RE::Actor *actor, Glow glow, bool always, float seconds)
 {
     if ((!always && !g_on.load()) || !actor || actor->IsPlayerRef() || !actor->Is3DLoaded())
         return;
-    const GlowShader *shader = Chosen(glow);
-    if (!shader)
+    const GlowShader *chosen = Chosen(glow);
+    if (!chosen)
         return;
-    auto *form = RE::TESForm::LookupByID<RE::TESEffectShader>(shader->formId);
-    if (!form)
+    auto *shader = ShaderFor(*chosen);
+    if (!shader)
     {
-        log::warn("glow: shader {} ({:08X}) not found", shader->name, shader->formId);
+        log::warn("glow: shader {} ({:08X}) not found", chosen->name, chosen->formId);
         return;
     }
-    actor->ApplyEffectShader(form, seconds > 0.0f ? seconds : kGlowSeconds);
-    log::info("glow: {} {} ({})", NameAndId(actor), glow == Glow::Tired ? "green, too tired" : "red, too hurt",
-              shader->name);
+    if (seconds <= 0.0f)
+        seconds = glow == Glow::Fallen ? kFallenSeconds : kGlowSeconds;
+    actor->ApplyEffectShader(shader, seconds);
+    log::info("glow: {} {} ({})", NameAndId(actor), Words(glow), chosen->name);
 }
 
 void PreviewGlow(Glow glow)
@@ -108,6 +218,26 @@ void PreviewGlow(Glow glow)
         for (RE::Actor *actor : PartyNearby())
             FlashGlow(actor, glow, /*always*/ true, kPreviewSeconds);
     });
+}
+
+void ForgetGlowsBeforeSave()
+{
+    auto *lists = RE::ProcessLists::GetSingleton();
+    if (!lists)
+        return;
+    int ended = 0;
+    lists->ForEachShaderEffect([&](RE::ShaderReferenceEffect *effect) {
+        for (const Made &made : g_made)
+            if (effect && made.shader && effect->effectData == made.shader)
+            {
+                effect->effectData = made.from;
+                effect->finished = true;
+                ++ended;
+            }
+        return RE::BSContainer::ForEachResult::kContinue;
+    });
+    if (ended != 0)
+        log::info("glow: {} glow(s) of ours ended before the save", ended);
 }
 
 } // namespace fhu::game

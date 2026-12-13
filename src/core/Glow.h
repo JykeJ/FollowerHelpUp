@@ -19,7 +19,8 @@ enum class Glow : std::uint8_t
 {
     None,
     Tired, // green: not the stamina a raise costs, or fighting on after an attempt
-    Hurt   // red: their own health too low to go, or to go on
+    Hurt,  // red: their own health too low to go, or to go on
+    Fallen // gold, TEST BUILD: the one down, as they go down
 };
 
 [[nodiscard]] Glow GlowFor(NoHelp why) noexcept;
