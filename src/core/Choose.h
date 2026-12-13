@@ -75,9 +75,10 @@ enum class NoHelp : std::uint8_t
 
 // Why `helper` does not help the one of the fallen at `fallenIndex` (their
 // place in the list `distanceTo` follows), whose id is `fallenId`; None when
-// they can. The first reason that holds, in the order above.
+// they can. The first reason that holds, in the order above. With
+// `fallenFirst` (the player down) neither Resting nor Tired holds them back.
 [[nodiscard]] NoHelp WhyNoHelp(const HelperSeen &helper, std::size_t fallenIndex, ActorId fallenId,
-                               float holdReach) noexcept;
+                               float holdReach, bool fallenFirst = false) noexcept;
 
 struct Pairing
 {
@@ -92,7 +93,8 @@ struct Pairing
 // anyone else, then nearest first. A fallen takes one helper and a
 // helper one fallen. A pair is possible when the fallen is neither raised
 // this fight nor being helped and has been down kHelpDelaySeconds, and the helper is able, in the fight, not
-// busy, not resting, has the stamina, and stands within their own run
+// busy, not resting, has the stamina (neither asked of one going to the
+// player), and stands within their own run
 // distance -- and within `holdReach` where they cannot be drawn. Of the
 // possible pairs the nearest is taken first, then the nearest of what is
 // left; an equal distance goes to the lower helper id, then the lower

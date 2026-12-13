@@ -69,8 +69,9 @@ death-alternative mod that puts you down. Supported:
 
 When one of them puts you down, a follower runs over, the ring fills over you, and when it is full
 the mod asks that mod to stand you up, with the same share of health a follower gets. A follower
-goes to you before a downed follower; otherwise the rules are a follower's (run distance, stamina,
-once a fight). Each of these mods keeps its own clock: if no follower gets there in time, it stands
+goes to you before a downed follower, and goes tired or not: stamina does not hold them back from
+you (they pay what they have), nor does the rest after an attempt given up. Otherwise the rules are a
+follower's (run distance, their own health, once a fight). Each of these mods keeps its own clock: if no follower gets there in time, it stands
 you up itself or goes on to its defeat scenario, as it would without this mod. Shadow of Skyrim
 keeps you down for its *Bleedout Timer* (6 s by default), and by its own scripts for 30 s more
 while a follower of yours is still standing near the enemy that beat you (its *Allow revive*

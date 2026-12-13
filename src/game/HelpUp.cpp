@@ -605,7 +605,7 @@ bool ChooseAndBegin(double now, const std::vector<RE::Actor *> &followers)
         for (std::size_t h = 0; h < helpers.size(); ++h)
         {
             const HelperSeen &helper = helpers[h];
-            const NoHelp why = WhyNoHelp(helper, i, one.id, g_style.reach);
+            const NoHelp why = WhyNoHelp(helper, i, one.id, g_style.reach, one.first);
             // Too tired or too hurt to come: a glow on them, once (core/Glow.h).
             if (!able[h]->IsPlayerRef() && g_glows.ShouldGlow(one.id, helper.id, GlowFor(why), now))
                 FlashGlow(able[h], GlowFor(why));

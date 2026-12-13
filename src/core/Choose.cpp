@@ -40,7 +40,8 @@ const char *ToString(NoHelp why) noexcept
     return "?";
 }
 
-NoHelp WhyNoHelp(const HelperSeen &helper, std::size_t fallenIndex, ActorId fallenId, float holdReach) noexcept
+NoHelp WhyNoHelp(const HelperSeen &helper, std::size_t fallenIndex, ActorId fallenId, float holdReach,
+                 bool fallenFirst) noexcept
 {
     if (helper.id == fallenId)
         return NoHelp::Self;
@@ -50,13 +51,17 @@ NoHelp WhyNoHelp(const HelperSeen &helper, std::size_t fallenIndex, ActorId fall
         return NoHelp::NotInFight;
     if (helper.busy)
         return NoHelp::Busy;
-    if (helper.resting)
+    // To the player down they go resting or not, with the stamina or
+    // without: their fall is the game over, and a follower standing by who
+    // does not come reads as broken (the user, 2026-12-13). They pay what
+    // stamina they have.
+    if (helper.resting && !fallenFirst)
         return NoHelp::Resting;
     if (!(helper.runDistance > 0.0f))
         return NoHelp::SwitchedOff;
     if (helper.healthShare < helper.minHealthShare)
         return NoHelp::Hurt;
-    if (!(helper.stamina >= helper.staminaCost))
+    if (!(helper.stamina >= helper.staminaCost) && !fallenFirst)
         return NoHelp::Tired;
     if (fallenIndex >= helper.distanceTo.size())
         return NoHelp::NoDistance;
@@ -84,7 +89,7 @@ std::vector<Pairing> ChooseHelpers(std::span<const FallenSeen> fallen, std::span
             // The hair's breadth is for sums of half seconds that are not quite one.
             if (one.raisedThisFight || one.beingHelped || one.downFor + 1e-9 < kHelpDelaySeconds)
                 continue;
-            if (WhyNoHelp(helper, i, one.id, holdReach) == NoHelp::None)
+            if (WhyNoHelp(helper, i, one.id, holdReach, one.first) == NoHelp::None)
                 possible.push_back({one.first, {helper.id, one.id, helper.distanceTo[i]}});
         }
 

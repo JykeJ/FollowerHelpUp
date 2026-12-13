@@ -325,3 +325,35 @@ TEST_CASE("nobody goes to one who fell a moment ago: the fall plays out first", 
     REQUIRE(pairs.size() == 1);
     REQUIRE(pairs[0].fallen == kFaendal);
 }
+
+TEST_CASE("to the player down a follower goes tired or resting; to a follower down, neither", "[choose]")
+{
+    // The user, 2026-12-13: followers standing by a fallen player and not
+    // coming reads as broken. Their fall is the game over; stamina and the
+    // rest after an attempt hold nobody back from it.
+    constexpr ActorId kPlayer = 0x14;
+    FallenSeen player = Down(kPlayer);
+    player.first = true;
+
+    HelperSeen tired = Helper(kLydia, {300.0f});
+    tired.stamina = 5.0f;
+    REQUIRE(WhyNoHelp(tired, 0, kPlayer, kHold, true) == NoHelp::None);
+    REQUIRE(WhyNoHelp(tired, 0, kJenassa, kHold) == NoHelp::Tired);
+    REQUIRE(ChooseHelpers(std::vector{player}, std::vector{tired}, kHold) ==
+            std::vector<Pairing>{{kLydia, kPlayer, 300.0f}});
+    REQUIRE(ChooseHelpers(std::vector{Down(kJenassa)}, std::vector{tired}, kHold).empty());
+
+    HelperSeen resting = Helper(kLydia, {300.0f});
+    resting.resting = true;
+    REQUIRE(WhyNoHelp(resting, 0, kPlayer, kHold, true) == NoHelp::None);
+    REQUIRE(WhyNoHelp(resting, 0, kJenassa, kHold) == NoHelp::Resting);
+    REQUIRE(ChooseHelpers(std::vector{player}, std::vector{resting}, kHold).size() == 1);
+
+    // Everything else still holds them back, from the player too.
+    HelperSeen hurt = Helper(kLydia, {300.0f});
+    hurt.healthShare = 0.03f;
+    hurt.minHealthShare = 0.25f;
+    REQUIRE(WhyNoHelp(hurt, 0, kPlayer, kHold, true) == NoHelp::Hurt);
+    HelperSeen far = Helper(kLydia, {3000.0f});
+    REQUIRE(WhyNoHelp(far, 0, kPlayer, kHold, true) == NoHelp::TooFar);
+}
