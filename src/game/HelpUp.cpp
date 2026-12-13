@@ -85,6 +85,16 @@ struct Unhelped
 };
 std::vector<Unhelped> g_unhelped;
 
+// When each of the fallen was first seen down, by the mod's clock: nobody
+// runs to them before kHelpDelaySeconds (core/Choose.h). Forgotten when they
+// are no longer down.
+struct DownSince
+{
+    std::uint32_t id{0};
+    double since{0.0};
+};
+std::vector<DownSince> g_downSince;
+
 struct Stat
 {
     float current = 0.0f;
@@ -484,8 +494,14 @@ bool ChooseAndBegin(double now, const std::vector<RE::Actor *> &followers)
             continue;
         const std::uint32_t id = actor->GetFormID();
         down.push_back(actor);
-        fallen.push_back({id, RaisedThisFight(id), BeingHelped(id), actor->IsPlayerRef()});
+        auto seen = std::ranges::find(g_downSince, id, &DownSince::id);
+        if (seen == g_downSince.end())
+            seen = g_downSince.insert(g_downSince.end(), {id, now});
+        fallen.push_back({id, RaisedThisFight(id), BeingHelped(id), actor->IsPlayerRef(), now - seen->since});
     }
+    std::erase_if(g_downSince, [&](const DownSince &d) {
+        return std::ranges::find(fallen, d.id, &FallenSeen::id) == fallen.end();
+    });
     // What was said of someone who is no longer down, or who has a helper
     // now, is forgotten: the next time is said afresh.
     std::erase_if(g_unhelped, [&](const Unhelped &u) {
@@ -558,7 +574,8 @@ bool ChooseAndBegin(double now, const std::vector<RE::Actor *> &followers)
     for (std::size_t i = 0; i < fallen.size(); ++i)
     {
         const FallenSeen &one = fallen[i];
-        if (one.raisedThisFight || one.beingHelped ||
+        // Just fallen: nobody is meant to come yet, so nothing to say.
+        if (one.raisedThisFight || one.beingHelped || one.downFor + 1e-9 < kHelpDelaySeconds ||
             std::ranges::any_of(pairs, [&](const Pairing &p) { return p.fallen == one.id; }))
             continue;
         std::string reasons, said;
@@ -681,6 +698,7 @@ void ResetHelpUps()
               g_style.bailHealth * 100.0f, g_style.restSeconds,
               g_oncePerFight ? "once a fight" : "as often as they fall");
     g_unhelped.clear();
+    g_downSince.clear();
 }
 
 } // namespace fhu::game

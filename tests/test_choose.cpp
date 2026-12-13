@@ -304,3 +304,24 @@ TEST_CASE("the player down goes before a follower down, however much nearer the 
     REQUIRE(pairs[0] == Pairing{kLydia, kPlayer, 900.0f});
     REQUIRE(pairs[1] == Pairing{kFaendal, kJenassa, 150.0f});
 }
+
+TEST_CASE("nobody goes to one who fell a moment ago: the fall plays out first", "[choose]")
+{
+    FallenSeen justFell = Down(kJenassa);
+    justFell.downFor = kHelpDelaySeconds - 0.5;
+    const std::vector<HelperSeen> helpers{Helper(kLydia, {50.0f})};
+    REQUIRE(ChooseHelpers(std::vector{justFell}, helpers, kHold).empty());
+
+    // A second later: the one standing by them goes.
+    justFell.downFor = kHelpDelaySeconds;
+    REQUIRE(ChooseHelpers(std::vector{justFell}, helpers, kHold).size() == 1);
+
+    // One who fell a moment ago does not hold up help for another down longer.
+    FallenSeen longer = Down(kFaendal);
+    FallenSeen fresh = Down(kJenassa);
+    fresh.downFor = 0.0;
+    fresh.first = true;
+    const auto pairs = ChooseHelpers(std::vector{fresh, longer}, std::vector{Helper(kLydia, {50.0f, 300.0f})}, kHold);
+    REQUIRE(pairs.size() == 1);
+    REQUIRE(pairs[0].fallen == kFaendal);
+}

@@ -14,6 +14,11 @@
 namespace fhu
 {
 
+// Nobody runs to one who fell less than this long ago: the fall and its
+// animation play out first (the user, 2026-12-13: a follower standing by
+// raised the player the moment they touched the ground).
+inline constexpr double kHelpDelaySeconds = 1.0;
+
 // One of the party in bleedout, alive and loaded.
 struct FallenSeen
 {
@@ -21,6 +26,7 @@ struct FallenSeen
     bool raisedThisFight{false}; // once a fight each (core/HelpUp.h)
     bool beingHelped{false};     // someone is already on their way, or by them
     bool first{false};           // helped before anyone else down: the player
+    double downFor{kHelpDelaySeconds}; // how long since they were first seen down
 };
 
 // A follower who might help.
@@ -85,7 +91,7 @@ struct Pairing
 // The pairs to begin now: the fallen marked `first` (the player) before
 // anyone else, then nearest first. A fallen takes one helper and a
 // helper one fallen. A pair is possible when the fallen is neither raised
-// this fight nor being helped, and the helper is able, in the fight, not
+// this fight nor being helped and has been down kHelpDelaySeconds, and the helper is able, in the fight, not
 // busy, not resting, has the stamina, and stands within their own run
 // distance -- and within `holdReach` where they cannot be drawn. Of the
 // possible pairs the nearest is taken first, then the nearest of what is

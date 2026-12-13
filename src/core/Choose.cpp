@@ -81,7 +81,8 @@ std::vector<Pairing> ChooseHelpers(std::span<const FallenSeen> fallen, std::span
         for (std::size_t i = 0; i < fallen.size(); ++i)
         {
             const FallenSeen &one = fallen[i];
-            if (one.raisedThisFight || one.beingHelped)
+            // The hair's breadth is for sums of half seconds that are not quite one.
+            if (one.raisedThisFight || one.beingHelped || one.downFor + 1e-9 < kHelpDelaySeconds)
                 continue;
             if (WhyNoHelp(helper, i, one.id, holdReach) == NoHelp::None)
                 possible.push_back({one.first, {helper.id, one.id, helper.distanceTo[i]}});
