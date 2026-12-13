@@ -11,8 +11,9 @@ namespace fhu::game
 namespace
 {
 
-// How long a glow lasts.
+// How long a glow lasts; a preview longer, to outlast the menu closing.
 constexpr float kGlowSeconds = 1.5f;
+constexpr float kPreviewSeconds = 5.0f;
 
 // Shaders of Skyrim.esm, by editor id, that may read as stamina (green) and
 // health (red). Which looks right on an actor in a fight is for play to show.
@@ -80,7 +81,7 @@ void SetGlowOn(bool on)
     g_on.store(on);
 }
 
-void FlashGlow(RE::Actor *actor, Glow glow, bool always)
+void FlashGlow(RE::Actor *actor, Glow glow, bool always, float seconds)
 {
     if ((!always && !g_on.load()) || !actor || actor->IsPlayerRef() || !actor->Is3DLoaded())
         return;
@@ -93,7 +94,7 @@ void FlashGlow(RE::Actor *actor, Glow glow, bool always)
         log::warn("glow: shader {} ({:08X}) not found", shader->name, shader->formId);
         return;
     }
-    actor->ApplyEffectShader(form, kGlowSeconds);
+    actor->ApplyEffectShader(form, seconds > 0.0f ? seconds : kGlowSeconds);
     log::info("glow: {} {} ({})", NameAndId(actor), glow == Glow::Tired ? "green, too tired" : "red, too hurt",
               shader->name);
 }
@@ -105,7 +106,7 @@ void PreviewGlow(Glow glow)
         return;
     tasks->AddTask([glow] {
         for (RE::Actor *actor : PartyNearby())
-            FlashGlow(actor, glow, /*always*/ true);
+            FlashGlow(actor, glow, /*always*/ true, kPreviewSeconds);
     });
 }
 

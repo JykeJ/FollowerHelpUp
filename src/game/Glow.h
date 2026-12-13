@@ -34,7 +34,8 @@ void SetGlowOn(bool on);
 
 // Plays the glow on `actor` for a moment, if the switch is on (or `always`).
 // Game thread. Never on the player.
-void FlashGlow(RE::Actor *actor, Glow glow, bool always = false);
+// `seconds` 0: the usual moment.
+void FlashGlow(RE::Actor *actor, Glow glow, bool always = false, float seconds = 0.0f);
 
 // From the menu's thread: the glow, played on every follower nearby, to see it.
 void PreviewGlow(Glow glow);
