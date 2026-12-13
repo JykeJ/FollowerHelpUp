@@ -334,8 +334,11 @@ void TickGlows(double now)
         const auto actor = l.actor.get();
         int stuck = 0;
         ForEachGoldOn(actor.get(), [&](RE::ShaderReferenceEffect &effect) {
-            // Not one put on since (that one is lasting), and not ended.
-            if (!effect.finished && !Lasting(effect))
+            // Past its cut lifetime and not ended. Not one put on since, and
+            // not one let go a moment ago that is still fading (seen
+            // 2026-12-13: the gold of a help up paused and taken up again
+            // was ended in the middle of its fade).
+            if (!effect.finished && effect.age > effect.lifetime + 0.25f)
             {
                 effect.finished = true;
                 ++stuck;
